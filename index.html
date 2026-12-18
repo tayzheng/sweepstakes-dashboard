@@ -33,6 +33,7 @@
   .card>.row{margin-top:auto;margin-bottom:0;padding-top:7px}
   .method{font-size:.92rem}
   .entry-link{display:inline-block;background:var(--accent);color:white;border-radius:6px;padding:7px 10px;text-decoration:none;font-size:.85rem}
+  #refresh-contests{background:var(--accent);border-color:var(--accent)}
   #ledger th,#ledger td{white-space:normal;min-width:95px;vertical-align:top}
   #ledger th:last-child,#ledger td:last-child{min-width:56px}
   #ledger details{margin:5px 0}#ledger dl{display:block}#ledger dd{margin:0 0 5px}
@@ -60,7 +61,8 @@
     <section id="opportunities" class="panel tone-enter">
       <h2>Enter contests</h2>
       <p class="muted">Use the official entry link. Then log what happened.</p>
-      <div class="row"><label>Show<select id="filter"><option>Start here</option><option>Ready to review</option><option>Open now</option><option>All opportunities</option><option>Expiring soon</option><option>Quick wins under 30 sec</option><option>High-value opportunities</option><option>Local and niche opportunities</option><option>Recurring daily entries</option><option>Manual attention required</option></select></label><label>Search<input id="search" type="search" placeholder="Name, sponsor or prize"></label><span id="count" aria-live="polite"></span></div>
+      <div class="row"><button type="button" class="primary" id="refresh-contests">Refresh contests</button><span id="contest-feed-status" role="status" class="muted">Showing the original contest list.</span></div>
+      <div class="row"><label>Show<select id="filter"><option>Start here</option><option>New in latest update</option><option>Ready to review</option><option>Open now</option><option>All opportunities</option><option>Expiring soon</option><option>Quick wins under 30 sec</option><option>High-value opportunities</option><option>Local and niche opportunities</option><option>Recurring daily entries</option><option>Manual attention required</option></select></label><label>Search<input id="search" type="search" placeholder="Name, sponsor or prize"></label><span id="count" aria-live="polite"></span></div>
       <div id="cards" class="grid"></div>
     </section>
     <aside>
@@ -204,7 +206,12 @@ const rows = [
 ];
 const discovered = '2026-12-17';
 const central = 'America/Chicago';
-const index = Object.fromEntries(rows.map(row => [row[0], row]));
+const index = Object.assign(Object.create(null),Object.fromEntries(rows.map(row => [row[0], row])));
+const feedDetails = Object.create(null);
+const builtInContests = new Set(rows.map(row=>row[0]));
+let latestContestIds = new Set();
+let feedPublished = '';
+let catalogLoad;
 const starts = {dutch:'2026-12-17T09:00-06:00',netflix:'2026-12-17T11:00-06:00'};
 const starter = {
   ramsey:'The email route needs your name and email address. Use one route per day.',
@@ -321,8 +328,8 @@ function card(row, now) {
     Sponsor:sponsor, Category:type, Eligibility:eligibility, Frequency:frequency, Winners:winners,
     'Resale or use':resale, 'Estimated effort':seconds+' seconds', 'Free entry':method,
     Automation:automation, 'Privacy and restrictions':privacy, Competition:competition,
-    Drawing:draw, Notification:notify, 'Claim window':claim, 'Discovered':discovered,
-    'Discovery source':sourceGroups[id], Verification:'Reviewed sponsor-provided rules. Check live availability and eligibility before entering.'
+    Drawing:draw, Notification:notify, 'Claim window':claim, 'Discovered':feedDetails[id]?.discovered||discovered,
+    'Discovery source':feedDetails[id]?.source||sourceGroups[id], Verification:'Reviewed sponsor-provided rules. Check live availability and eligibility before entering.'
   })) list.append(node('dt',label),node('dd',value));
   detail.append(list);
   const actions = node('div','',{className:'row'});
@@ -346,6 +353,7 @@ function renderQueue(now) {
     if (!row.slice(1,4).concat(row[9]).join(' ').toLowerCase().includes(search)) return false;
     if (filter==='All opportunities') return true;
     if (deadlineTime(row)<now || (starts[row[0]] && Date.parse(starts[row[0]])>now)) return false;
+    if (filter==='New in latest update') return latestContestIds.has(row[0]);
     if (filter==='Start here') return !startHere || Object.hasOwn(starter,row[0]);
     if (filter==='Ready to review') return ['Open','Check logged pools'].includes(queueStatus(row,now));
     if (filter==='Open now') return true;
@@ -367,6 +375,7 @@ function claimPending(entry) {
 function renderLedger() {
   const mode = $('logFilter').value;
   const visible = state.entries.filter(entry=>{
+    if (!index[entry.contest]) return false;
     if (mode==='Unverified attempts') return entry.status==='Attempt unverified';
     if (mode==='Claims to check') return claimPending(entry);
     if (mode==='Prizes received') return entry.outcome==='Prize received';
@@ -417,9 +426,9 @@ function render() {
     return cell;
   }));
   const slices = [
-    ['Source',x=>sourceGroups[x.contest]||'Unknown'],
-    ['Prize type',x=>index[x.contest][3]],
-    ['Frequency',x=>index[x.contest][6]]
+    ['Source',x=>feedDetails[x.contest]?.source||sourceGroups[x.contest]||'Unknown'],
+    ['Prize type',x=>index[x.contest]?.[3]||'Unknown'],
+    ['Frequency',x=>index[x.contest]?.[6]||'Unknown']
   ];
   const data = slices.flatMap(([name,group])=>[...new Set(run.map(group))].map(key=>{
     const items=run.filter(x=>group(x)===key);
@@ -427,7 +436,7 @@ function render() {
       usd(money(received(items),'value')-money(received(items),'tax')-money(items,'cost'))];
   }));
   $('breakdown').replaceChildren(data.length ? makeTable(['Group','Name','Confirmed','Minutes','Wins','Net'],data) : node('p','Performance appears after you log entries.'));
-  const claims = entries.filter(claimPending).sort((a,b)=>(a.claim||'z').localeCompare(b.claim||'z'));
+  const claims = entries.filter(entry=>index[entry.contest]&&claimPending(entry)).sort((a,b)=>(a.claim||'z').localeCompare(b.claim||'z'));
   const claimList = node('ul','',{className:'claim-list'});
   for (const entry of claims) {
     const row=index[entry.contest];
@@ -520,11 +529,12 @@ function dashboardSnapshot(snapshot=null, contact={}) {
   copy.querySelector('#private-contact').textContent=safeJson(contact);
   copy.querySelector('#portable-backup').textContent=safeJson(snapshot);
   copy.querySelector('#entry-receipts').textContent='[]';
-  const dynamic = ['activity','breakdown','cards','contact-status','count','entryHint','github-status',
+  const dynamic = ['activity','breakdown','cards','contact-status','contest-feed-status','count','entryHint','github-status',
     'formError','ledger','metrics','pending','storageMessage'];
   for (const id of dynamic) copy.querySelector('#'+id).replaceChildren();
   copy.querySelector('#editorTitle').textContent='Log an entry';
   copy.querySelector('#github-status').textContent='Local mode. No GitHub repository is connected.';
+  copy.querySelector('#refresh-contests').disabled=false;
   copy.querySelector('#github-connect button[type="button"]#github-sync').disabled=true;
   copy.querySelector('#github-disconnect').disabled=true;
   copy.querySelector('#github-use-remote').hidden=true;
@@ -645,16 +655,20 @@ async function syncGitHub(checkRepository=false, preferRemote=false) {
   setSyncBusy(true);
   status.textContent='Checking the shared GitHub log…';
   try {
+    if (catalogLoad) await catalogLoad;
     if (checkRepository) await privateRepository(connection);
     const local=sharedData(state);
     for (let attempt=0;attempt<2;attempt++) {
       const read=await githubRequest(connection,githubPath);
       if (!read.ok && read.status!==404) throw Error('GitHub could not read the shared log.');
       const file=read.ok?await read.json():null;
-      const remote=file?sharedData(mergeBackup(
-        JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(file.content),char=>char.charCodeAt(0)))),
-        emptyLog()
+      const remoteData=file?JSON.parse(new TextDecoder().decode(
+        Uint8Array.from(atob(file.content),char=>char.charCodeAt(0))
       )):emptyLog();
+      if (Array.isArray(remoteData?.entries)&&remoteData.entries.some(entry=>!index[entry?.contest])) {
+        await refreshContestFeed();
+      }
+      const remote=sharedData(mergeBackup(remoteData,emptyLog()));
       if (preferRemote && !file) throw Error('GitHub does not have a shared log to load yet.');
       const combined=preferRemote?remote:mergeSharedLog(connection.base,local,remote);
       if (!equivalent(combined,remote)) {
@@ -719,6 +733,89 @@ $('github-disconnect').onclick=()=>{
   setSyncBusy(false);
 };
 window.addEventListener('focus',()=>syncGitHub());
+const feedCacheKey='sweepstakes-public-contest-feed-v1';
+function applyContestFeed(feed) {
+  if (feed?.version!==1||!Number.isFinite(Date.parse(feed.publishedAt))||
+      !Array.isArray(feed.contests)||!Array.isArray(feed.latestIds)) throw Error('Invalid contest feed');
+  const incoming=new Set();
+  for (const item of feed.contests) {
+    const row=item?.row;
+    if (!Array.isArray(row)||row.length!==22||!row.every((value,i)=>i===12?Number.isFinite(value)&&value>=0:typeof value==='string')||
+        !/^[a-z][a-z0-9-]*$/.test(row[0])||builtInContests.has(row[0])||incoming.has(row[0])||
+        !Number.isFinite(Date.parse(row[5]))||!['Once','Daily','Per prize pool'].includes(row[6])||
+        ![row[20],row[21]].every(link=>/^https:\/\//i.test(link))||
+        !/^\d{4}-\d{2}-\d{2}$/.test(item.discovered)||typeof item.source!=='string') throw Error('Invalid contest listing');
+    new Intl.DateTimeFormat('en-US',{timeZone:row[7]});
+    incoming.add(row[0]);
+  }
+  if (!feed.latestIds.every(id=>incoming.has(id))) throw Error('Invalid updated contest list');
+  if (feedPublished && Date.parse(feed.publishedAt)<Date.parse(feedPublished)) return 0;
+  let added=0;
+  for (const item of feed.contests) {
+    const row=item.row;
+    if (!Object.hasOwn(index,row[0])) {
+      rows.push(row);
+      index[row[0]]=row;
+      added++;
+    } else {
+      index[row[0]].splice(0,row.length,...row);
+    }
+    feedDetails[row[0]]=item;
+  }
+  latestContestIds=new Set(feed.latestIds);
+  feedPublished=feed.publishedAt;
+  return added;
+}
+function feedDate() {
+  return new Intl.DateTimeFormat('en-US',{
+    timeZone:central,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'
+  }).format(new Date(feedPublished))+' CT';
+}
+async function refreshContestFeed(showLatest=false) {
+  if (catalogLoad) {
+    await catalogLoad;
+    if (showLatest&&latestContestIds.size) {
+      showLatestContestBatch();
+      render();
+    }
+    return;
+  }
+  const button=$('refresh-contests');
+  const status=$('contest-feed-status');
+  catalogLoad=(async()=>{
+    button.disabled=true;
+    status.textContent='Checking for published contests…';
+    try {
+      const feedUrl=location.protocol==='file:'
+        ? 'https://tayzheng.github.io/sweepstakes-dashboard/opportunities.json'
+        : new URL('opportunities.json',location.href).href;
+      const response=await fetch(feedUrl,{cache:'no-store',signal:AbortSignal.timeout(8000)});
+      if (!response.ok) throw Error('Contest feed unavailable');
+      const feed=await response.json();
+      const added=applyContestFeed(feed);
+      if (Date.parse(feed.publishedAt)===Date.parse(feedPublished)) {
+        try { localStorage.setItem(feedCacheKey,JSON.stringify(feed)); } catch {}
+      }
+      if (showLatest&&latestContestIds.size) showLatestContestBatch();
+      const result=added?added+' new '+(added===1?'contest':'contests')+' loaded. ':
+        showLatest?'No newer listings. Showing the latest batch. ':'';
+      status.textContent=result+'Feed published '+feedDate()+'.';
+      render();
+    } catch {
+      status.textContent=feedPublished
+        ? 'Refresh unavailable. Showing the feed from '+feedDate()+'.'
+        : 'Refresh unavailable. Showing the original contest list.';
+    } finally {
+      button.disabled=false;
+    }
+  })();
+  try { await catalogLoad; } finally { catalogLoad=undefined; }
+}
+function showLatestContestBatch() {
+  $('search').value='';
+  $('filter').value='New in latest update';
+}
+$('refresh-contests').onclick=()=>refreshContestFeed(true);
 $('filter').onchange=$('search').oninput=()=>renderQueue(Date.now());
 $('logFilter').onchange=renderLedger;
 const contactDefaults=JSON.parse($('private-contact').textContent);
@@ -787,7 +884,9 @@ function recordConfirmation(contest, date, note) {
 }
 
 const confirmations=JSON.parse($('entry-receipts').textContent);
+try { applyContestFeed(JSON.parse(localStorage.getItem(feedCacheKey))); } catch {}
 if (confirmations.map(receipt=>recordConfirmation(...receipt)).some(Boolean)) save();
 else render();
+refreshContestFeed();
 </script>
 </html>

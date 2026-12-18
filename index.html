@@ -52,6 +52,7 @@
     <a href="#opportunities" class="tone-enter">Enter contests</a>
     <a href="#entry-log" class="tone-entered">Entry log</a>
     <a href="#claims" class="tone-claims">Claims</a>
+    <a href="#entry-shortcuts" class="tone-neutral">Copy details</a>
     <a href="#shared-log" class="tone-entered">Shared log</a>
     <a href="#guide" class="tone-neutral">Setup and guide</a>
   </nav>
@@ -70,21 +71,29 @@
         <p class="muted">Update the existing entry if a prize notice arrives. Add the exact claim deadline from the notice.</p>
         <a href="#entry-log">Open entry log</a>
       </section>
-      <section class="panel tone-neutral"><h2>Entry shortcuts</h2>
+      <section id="entry-shortcuts" class="panel tone-neutral"><h2>Entry shortcuts</h2>
         <div class="contact-field">
-          <label>Sweepstakes email<input id="entry-email" type="email" autocomplete="off" spellcheck="false"></label>
+          <label>Sweepstakes email<input id="entry-email" type="email" maxlength="254" autocomplete="off" spellcheck="false"></label>
           <button type="button" id="copy-email" class="record">Copy email</button>
         </div>
         <div class="contact-field">
-          <label>Mailing address<textarea id="entry-address" rows="3" autocomplete="off" spellcheck="false"></textarea></label>
+          <label>Mailing address<textarea id="entry-address" rows="3" maxlength="500" autocomplete="off" spellcheck="false"></textarea></label>
           <button type="button" id="copy-address" class="record">Copy address</button>
         </div>
         <div class="contact-field">
-          <label>Phone number<input id="entry-phone" type="tel" autocomplete="off"></label>
+          <label>Phone number<input id="entry-phone" type="tel" maxlength="40" autocomplete="off"></label>
           <button type="button" id="copy-phone" class="record">Copy phone</button>
         </div>
+        <button type="button" id="save-contacts" class="record">Save copy details</button>
         <p id="contact-status" class="muted" role="status"></p>
-        <small>Copy only the fields the sponsor asks for. Changes save in this browser.</small>
+        <small>Saved here for future visits in this browser.</small>
+        <details>
+          <summary>Move copy details to another device</summary>
+          <p class="muted">Download a private file here. Import it once in the dashboard on your other device. Keep the file private.</p>
+          <div class="row"><button type="button" id="export-contacts" class="record">Download copy details</button>
+            <label>Import copy details<input type="file" id="import-contacts" accept=".json,application/json"></label>
+          </div>
+        </details>
       </section>
     </aside>
   </div>
@@ -515,9 +524,7 @@ $('share-dashboard').onclick=()=>{
   downloadFile(dashboardSnapshot(),'text/html','Sweepstakes Dashboard - Blank.html');
 };
 $('download-private').onclick=()=>{
-  const contact=$('include-contact').checked ? Object.fromEntries(
-    ['email','address','phone'].map(field=>[field,$('entry-'+field).value.trim()])
-  ) : {};
+  const contact=$('include-contact').checked ? contactValues() : {};
   downloadFile(dashboardSnapshot(state,contact),'text/html','Sweepstakes Dashboard - Private '+today(central)+'.html');
 };
 function dashboardSnapshot(snapshot=null, contact={}) {
@@ -819,44 +826,102 @@ $('refresh-contests').onclick=()=>refreshContestFeed(true);
 $('filter').onchange=$('search').oninput=()=>renderQueue(Date.now());
 $('logFilter').onchange=renderLedger;
 const contactDefaults=JSON.parse($('private-contact').textContent);
+const contactFields={email:'email',address:'mailing address',phone:'phone number'};
+const contactStatus=$('contact-status');
+const contactInput=field=>$('entry-'+field);
+const contactKey=field=>storageKey+'-entry-'+field;
+function contactValues() {
+  return Object.fromEntries(Object.keys(contactFields).map(field=>[field,contactInput(field).value.trim()]));
+}
+function storeContactValues(values) {
+  try {
+    for (const [field,value] of Object.entries(values)) localStorage.setItem(contactKey(field),value);
+    return true;
+  } catch {
+    contactStatus.textContent='This browser could not save the details. You can copy them during this visit.';
+    return false;
+  }
+}
 function wireContact(field, label) {
-  const input=$('entry-'+field);
-  const key=storageKey+'-entry-'+field;
-  const status=$('contact-status');
+  const input=contactInput(field);
   input.value=contactDefaults[field]||'';
   try {
-    input.value=localStorage.getItem(key)??input.value;
+    input.value=localStorage.getItem(contactKey(field))??input.value;
   } catch {
-    status.textContent='Local storage is unavailable. You can still copy details for this session.';
+    contactStatus.textContent='Local storage is unavailable. You can still copy details for this session.';
   }
-  function saveContact() {
-    try {
-      localStorage.setItem(key,input.value.trim());
-    } catch {
-      status.textContent='Changes could not be saved in this browser.';
+  input.onchange=()=>{
+    if (input.validity.valid&&storeContactValues({[field]:input.value.trim()})) {
+      contactStatus.textContent='Copy details saved in this browser.';
     }
-  }
-  input.onchange=saveContact;
+  };
   $('copy-'+field).onclick=async()=>{
     const value=input.value.trim();
     input.focus();
     if (!value) {
-      status.textContent='Enter your '+label+' first.';
+      contactStatus.textContent='Enter your '+label+' first.';
       return;
     }
-    saveContact();
+    if (!input.reportValidity()) return;
+    const saved=storeContactValues({[field]:value});
     try {
       await navigator.clipboard.writeText(value);
-      status.textContent='Copied '+label+'. Paste it into the sponsor form.';
+      contactStatus.textContent=saved?'Copied '+label+'.':'Copied '+label+' for this visit. This browser could not save it.';
     } catch {
       input.select();
-      status.textContent='Selected '+label+'. Press Command+C or Ctrl+C to copy.';
+      contactStatus.textContent='Selected '+label+'. Use your browser’s Copy command.'+
+        (saved?'':' This browser could not save it.');
     }
   };
 }
-wireContact('email','email');
-wireContact('address','mailing address');
-wireContact('phone','phone number');
+for (const [field,label] of Object.entries(contactFields)) wireContact(field,label);
+const contactInputsValid=()=>Object.keys(contactFields).every(field=>contactInput(field).reportValidity());
+$('save-contacts').onclick=()=>{
+  if (contactInputsValid()&&storeContactValues(contactValues())) {
+    contactStatus.textContent='Copy details saved. They will be here when you return in this browser.';
+  }
+};
+$('export-contacts').onclick=()=>{
+  if (!contactInputsValid()) return;
+  const contacts=Object.fromEntries(Object.entries(contactValues()).filter(([,value])=>value));
+  if (!Object.keys(contacts).length) {
+    contactStatus.textContent='Enter at least one detail before downloading.';
+    return;
+  }
+  downloadFile(JSON.stringify({kind:'sweepstakes-contact-shortcuts',version:1,contacts},null,2),
+    'application/json','Sweepstakes Copy Details - Private.json');
+  contactStatus.textContent='Private copy details downloaded.';
+};
+function validateContactTransfer(transfer) {
+  if (transfer?.kind!=='sweepstakes-contact-shortcuts'||transfer.version!==1||
+      !transfer.contacts||typeof transfer.contacts!=='object'||Array.isArray(transfer.contacts)) {
+    throw Error('Choose a Sweepstakes Copy Details file.');
+  }
+  const values=Object.entries(transfer.contacts);
+  if (!values.length||values.some(([field,value])=>!Object.hasOwn(contactFields,field)||
+      typeof value!=='string'||!value.trim()||value.length>contactInput(field).maxLength)) {
+    throw Error('The file contains invalid contact details.');
+  }
+  const emailCheck=document.createElement('input');
+  emailCheck.type='email';
+  emailCheck.value=transfer.contacts.email||'';
+  if (!emailCheck.validity.valid) throw Error('The file contains an invalid email address.');
+  return Object.fromEntries(values.map(([field,value])=>[field,value.trim()]));
+}
+$('import-contacts').onchange=async event=>{
+  const file=event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size>12000) throw Error('Choose a Sweepstakes Copy Details file.');
+    const values=validateContactTransfer(JSON.parse(await file.text()));
+    for (const [field,value] of Object.entries(values)) contactInput(field).value=value;
+    if (storeContactValues(values)) contactStatus.textContent='Copy details imported and saved in this browser.';
+  } catch(error) {
+    contactStatus.textContent='Could not import copy details. '+error.message;
+  } finally {
+    event.target.value='';
+  }
+};
 function openGuide() {
   if (location.hash==='#guide'||location.hash==='#shared-log') {
     document.querySelector(location.hash+' details').open=true;

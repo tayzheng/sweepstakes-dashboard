@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="en" data-dashboard-mode="shared">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sweepstakes Command Center</title>
+<style>
+:root{color-scheme:light;--ink:#172c28;--sub:#3f5d55;--line:#cad8d0;--paper:#fff;--green:#174a39;--light:#eaf3eb}
+*{box-sizing:border-box}body{margin:0;background:#f0f4ec;color:var(--ink);font:16px/1.5 system-ui,sans-serif}header,main{max-width:1140px;margin:auto;padding:24px}header{padding-top:38px}h1,h2,h3,p{margin:0 0 .55em}h1{font:700 clamp(2rem,5vw,3.35rem)/1.08 Georgia,serif}h2{font:700 1.55rem Georgia,serif}h3{font-size:1.05rem}a{color:var(--green);font-weight:650}section,.card{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:18px;margin:0 0 16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:13px}.grid>section{margin:0 0 16px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.metric{background:var(--light);padding:10px;border-radius:8px}.metric strong{display:block;font-size:1.25rem}.muted,small,dt{color:var(--sub)}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}.spread{justify-content:space-between}.badge{background:var(--light);padding:4px 8px;border-radius:5px;font-size:.8rem}button,input,select{font:inherit;color:inherit;border:1px solid #80998e;border-radius:6px;padding:7px 9px;background:white;max-width:100%}button{cursor:pointer;font-weight:650}button.primary{background:var(--green);color:white;border-color:var(--green)}button:disabled{opacity:.5;cursor:default}label{display:flex;flex-direction:column;font-size:.88rem;gap:4px}input[type=number]{width:130px}details{margin:10px 0}summary{cursor:pointer;font-weight:650}dl{display:grid;grid-template-columns:minmax(110px,1fr) minmax(130px,3fr);gap:6px 10px;margin-bottom:0}dt,dd{margin:0}dialog{width:min(690px,94vw);max-height:90vh;border:1px solid var(--line);border-radius:12px;padding:22px;color:var(--ink)}dialog::backdrop{background:#152d24aa}.table{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}.error{color:#a02b20;font-weight:650}.inline{display:inline-block}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}.record{padding:6px 9px;font-size:.85rem}li+li{margin-top:5px}
+</style>
+<style>
+  header{padding-bottom:10px}main{padding-top:12px}
+  nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+  nav a{padding:6px 12px;border-radius:8px;text-decoration:none}
+  nav a:hover{text-decoration:underline;text-underline-offset:4px}
+  .tone-enter{--accent:#174785;--tint:#eff6ff;--edge:#a9c6ec}
+  .tone-entered{--accent:#186344;--tint:#edf8f0;--edge:#a7cdb6}
+  .tone-claims{--accent:#5b3186;--tint:#f6effc;--edge:#cbb1e5}
+  .tone-waiting{--accent:#6a4000;--tint:#fff3d8;--edge:#dfc17a}
+  .tone-neutral{--accent:#435365;--tint:#f2f5f8;--edge:#becbd6}
+  .panel{background:var(--tint);border-color:var(--edge);border-top:4px solid var(--accent)}
+  .panel h2,.panel>details>summary{color:var(--accent)}
+  nav a,.status{background:var(--tint);color:var(--accent);border:1px solid var(--edge)}
+  .status{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.8rem;font-weight:650}
+  .status-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0 0 6px}
+  .status-line small{white-space:normal}
+  a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{
+    outline:2px solid #144785;outline-offset:3px;
+  }
+  .workspace{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(235px,1fr);gap:16px;align-items:start}
+  .workspace aside{min-width:0}.workspace section{scroll-margin-top:12px}
+  #cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px}
+  .card{margin:0;padding:14px;display:flex;flex-direction:column;align-items:flex-start;border-color:var(--edge)}
+  .card>.row{margin-top:auto;margin-bottom:0;padding-top:7px}
+  .method{font-size:.92rem}
+  .entry-link{display:inline-block;background:var(--accent);color:white;border-radius:6px;padding:7px 10px;text-decoration:none;font-size:.85rem}
+  #ledger th,#ledger td{white-space:normal;min-width:95px;vertical-align:top}
+  #ledger th:last-child,#ledger td:last-child{min-width:56px}
+  #ledger details{margin:5px 0}#ledger dl{display:block}#ledger dd{margin:0 0 5px}
+  .help{margin-bottom:10px}.claim-list{padding-left:19px;margin:0}
+  .metric{padding:7px 9px;background:white;border:1px solid var(--edge)}.stats{grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}
+  .guide-content{padding-top:9px}.guide-content>h3{margin-top:16px}
+  .contact-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:end;margin:10px 0}
+  .contact-field input,.contact-field textarea{width:100%;font:inherit;color:inherit;border:1px solid #80998e;border-radius:6px;padding:7px 9px;background:white}
+  .contact-field textarea{resize:vertical}
+  @media(max-width:760px){header,main{padding-left:14px;padding-right:14px}.workspace{grid-template-columns:1fr}.workspace aside{grid-row:1}#claims{margin-bottom:0}}
+</style>
+<header>
+  <h1>Sweepstakes Command Center</h1>
+  <p>30-day experiment · December 17, 2026–January 15, 2027 · Central Time</p>
+  <nav aria-label="Dashboard sections">
+    <a href="#opportunities" class="tone-enter">Enter contests</a>
+    <a href="#entry-log" class="tone-entered">Entry log</a>
+    <a href="#claims" class="tone-claims">Claims</a>
+    <a href="#shared-log" class="tone-entered">Shared log</a>
+    <a href="#guide" class="tone-neutral">Setup and guide</a>
+  </nav>
+</header>
+<main>
+  <div class="workspace">
+    <section id="opportunities" class="panel tone-enter">
+      <h2>Enter contests</h2>
+      <p class="muted">Use the official entry link. Then log what happened.</p>
+      <div class="row"><label>Show<select id="filter"><option>Start here</option><option>Ready to review</option><option>Open now</option><option>All opportunities</option><option>Expiring soon</option><option>Quick wins under 30 sec</option><option>High-value opportunities</option><option>Local and niche opportunities</option><option>Recurring daily entries</option><option>Manual attention required</option></select></label><label>Search<input id="search" type="search" placeholder="Name, sponsor or prize"></label><span id="count" aria-live="polite"></span></div>
+      <div id="cards" class="grid"></div>
+    </section>
+    <aside>
+      <section id="claims" class="panel tone-claims"><h2>Claims to check</h2><div id="pending"></div>
+        <p class="muted">Update the existing entry if a prize notice arrives. Add the exact claim deadline from the notice.</p>
+        <a href="#entry-log">Open entry log</a>
+      </section>
+      <section class="panel tone-neutral"><h2>Entry shortcuts</h2>
+        <div class="contact-field">
+          <label>Sweepstakes email<input id="entry-email" type="email" autocomplete="off" spellcheck="false"></label>
+          <button type="button" id="copy-email" class="record">Copy email</button>
+        </div>
+        <div class="contact-field">
+          <label>Mailing address<textarea id="entry-address" rows="3" autocomplete="off" spellcheck="false"></textarea></label>
+          <button type="button" id="copy-address" class="record">Copy address</button>
+        </div>
+        <div class="contact-field">
+          <label>Phone number<input id="entry-phone" type="tel" autocomplete="off"></label>
+          <button type="button" id="copy-phone" class="record">Copy phone</button>
+        </div>
+        <p id="contact-status" class="muted" role="status"></p>
+        <small>Copy only the fields the sponsor asks for. Changes save in this browser.</small>
+      </section>
+    </aside>
+  </div>
+  <section id="entry-log" class="panel tone-entered">
+    <h2>Entry log</h2>
+    <p class="muted">Choose <strong>Confirmed submission</strong> after an on-screen receipt or confirmation email. An <strong>Unverified attempt</strong> still reserves the entry window. Use <strong>Edit</strong> to confirm an attempt or add a claim. The tracker updates entry availability when the sponsor’s next window opens.</p>
+    <div class="row"><label>Show<select id="logFilter"><option>All entries</option><option>Unverified attempts</option><option>Claims to check</option><option>Prizes received</option></select></label></div>
+    <div id="ledger" class="table"></div>
+  </section>
+  <section class="panel tone-neutral"><details><summary>Experiment results and backups</summary><div class="stats" id="metrics"></div>
+    <details><summary>Performance by discovery source, prize type and entry frequency</summary><div id="breakdown" class="table"></div></details>
+    <details><summary>Log time and expenses outside an entry</summary>
+      <form id="work" class="row"><label>Date (CT)<input name="date" type="date" required></label><label>Personal minutes<input name="minutes" type="number" min="0" step=".1"></label><label>Minutes saved<input name="saved" type="number" min="0" step=".1"></label><label>Expenses in dollars<input name="cost" type="number" min="0" step=".01"></label><button>Log activity</button></form>
+      <small>Use this for setup, claim work, inbox checks and review time that you did not log on an entry.</small><div id="activity"></div>
+    </details>
+    <div class="row"><button id="backup">Export backup</button><label class="inline">Merge a backup <input type="file" id="restore" accept=".json,application/json"></label></div><p id="storageMessage" role="status"></p>
+    <p class="muted">Your activity is saved in the browser profile that opened this file. Export a backup weekly and before switching profiles or moving the file.</p></details>
+  </section>
+  <section id="shared-log" class="panel tone-neutral"><details><summary>Use on another device or share</summary>
+    <h3>Use one shared entry log</h3>
+    <p>Connect each device to the same private GitHub repository. Connect the device with your current entries first. The dashboard creates or reads <code>sweepstakes-log.json</code> and syncs future changes while connected.</p>
+    <form id="github-connect" class="row">
+      <label>Private GitHub repository<input name="repository" required placeholder="owner/repository" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label>Fine-grained GitHub token<input name="token" type="password" required autocomplete="off" spellcheck="false"></label>
+      <button class="primary">Connect to shared log</button>
+      <button type="button" id="github-sync" disabled>Sync now</button>
+      <button type="button" id="github-use-remote" hidden>Use GitHub copy</button>
+      <button type="button" id="github-disconnect" disabled>Disconnect</button>
+    </form>
+    <p class="muted" id="github-status" role="status">Local mode. No GitHub repository is connected.</p>
+    <p class="muted">Use a token scoped to this repository with Contents read and write. Enter it here only. The dashboard keeps the token in memory while this tab is open and shares entry and activity records without your contact shortcuts. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a GitHub token</a></p>
+    <h3>Download a private backup</h3>
+    <p>Download an offline copy with the entries, statuses and activity on this device.</p>
+    <div class="row">
+      <button type="button" id="download-private" class="primary">Download my dashboard</button>
+      <label class="inline"><input type="checkbox" id="include-contact"> Include my contact shortcuts</label>
+    </div>
+    <h3>Share with someone else</h3>
+    <p>The blank copy includes the contest research and tracker. The recipient starts with an empty entry log and contact fields.</p>
+    <button type="button" id="share-dashboard">Download blank dashboard</button>
+  </details></section>
+  <section id="guide" class="panel tone-neutral"><details><summary>Setup and guide</summary><div class="guide-content">
+    <h3>How this was built</h3>
+    <p>I started with giveaway directories, brand pages and local stations. I checked sponsor rules for deadlines, eligibility, entry limits, notification methods and restrictions, then ranked free offers by prize usefulness, effort and privacy. The original research snapshot is December 17.</p>
+    <p>The research and controls live in one webpage. Each saved entry gets its own record in this browser. The tracker uses the contest, sponsor day and prize pool where applicable to flag duplicate attempts. “Ready to review” shows open contests with no entry logged in the current window. Check your eligibility in the rules before entering. Your dedicated mailbox holds receipts and notices.</p>
+    <p class="muted">Prize estimates are before tax. A $0 resale estimate means no transferable value is assumed. Competition labels are based on eligibility, likely audience, effort and number of prizes.</p>
+    <h3>Daily and weekly routine</h3>
+    <ol>
+      <li>Scan the dedicated inbox and spam for claim notices first. Check any app or social notifications tied to entries. Open the sponsor page independently and compare the sender, timing and required next steps. Log the actual claim deadline and mark the notice “Potential win” until verified. Never pay a claim fee. Use a secure sponsor-confirmed channel for any approved tax form. <a href="https://consumer.ftc.gov/articles/fake-prize-sweepstakes-and-lottery-scams" target="_blank" rel="noopener noreferrer">FTC prize scam guidance</a></li>
+      <li>Scan new and expiring listings, then read sponsor rules. The daily digest should surface quick entries, valuable and local draws, repeat entries due, deadlines, manual decisions and possible wins. Aim for 20–30 screened leads when available. Do the best few entries within the time cap.</li>
+      <li>Use one dedicated email and a separate browser profile. Keep a bookmark folder for today’s picks. Turn off optional marketing. Use native autofill only where the sponsor explicitly allows it. No reviewed rules affirmatively permit browser autofill or automated form entry. Track and draft offline. Review and submit each entry yourself.</li>
+      <li>Review the results each week by source, prize type and frequency. Keep the sources that find worthwhile prizes within the time cap. Keep the claim log open after day 30 for draws still pending. Count a win after verification and book value only when received.</li>
+      <li>At claim, use cash at face value, goods or services at supported fair market value for tax records, and actual proceeds or avoided spending for experiment value. Net value subtracts estimated taxes and actual expenses. Ask for dealer bids or recent sold comparisons only once model and transfer terms are known. <a href="https://www.irs.gov/publications/p525" target="_blank" rel="noopener noreferrer">IRS Publication 525</a></li>
+    </ol>
+    <p><strong>Command Center handoffs.</strong> For a transferable prize, share the model, restrictions and comparable sales with the Deal Hunting and Resale Agent. For a material win, share the supported tax value, expected cash costs and net value with the FIRE Advisor. Share only with permission and a confirmed destination.</p>
+    <p><strong>Daily digest proposal.</strong> 8 a.m. CT through January 15. Public research and a digest can run on a schedule once configured. Inbox review requires access to the dedicated mailbox or forwarded notices. This local tracker uses manual entry updates and backups.</p>
+    <h3>Vehicle resale checks</h3>
+    <p>Two 1990 Miata manual-transmission comparables sold for $10,500 and $11,000 in 2026. Use those sales as references if AriZona supplies comparable mileage and condition. A wrap, defects and transport could lower what you receive. Verify title and get an inspection before valuing the prize. <a href="https://bringatrailer.com/listing/1990-mazda-mx-5-miata-349-2/" target="_blank" rel="noopener noreferrer">July sale</a> · <a href="https://bringatrailer.com/listing/1990-mazda-mx-5-miata-365/" target="_blank" rel="noopener noreferrer">October sale</a></p>
+    <p>Camping World listed a new Coleman 13B with a $9,999 ClearPrice. That dealer asking price is a ceiling for planning, with room below it for a private-sale discount, pickup and fees. Confirm post-delivery sale terms and get a cash bid before accepting for resale. <a href="https://rv.campingworld.com/rv/2026-keystone-coleman-13b-2629494-grand-rapids-mi" target="_blank" rel="noopener noreferrer">Dealer listing</a></p>
+    <h3>Discovery sources</h3>
+    <ul>
+      <li><strong>First pass.</strong> Use single-entry and expiring filters on <a href="https://www.contestgirl.com/" target="_blank" rel="noopener noreferrer">ContestGirl</a> and <a href="https://www.sweepsadvantage.com/adv-new-sweepstakes" target="_blank" rel="noopener noreferrer">Sweepstakes Advantage</a>. Search the sponsor and official rules separately before using a directory link.</li>
+      <li><strong>Additional leads.</strong> <a href="https://giveowl.com/c/us/" target="_blank" rel="noopener noreferrer">GiveOwl</a> surfaces entry methods and niche categories. <a href="https://passiveyolk.com/" target="_blank" rel="noopener noreferrer">PassiveYolk</a> is useful for free alternate entry routes. <a href="https://www.sweepsatlas.com/" target="_blank" rel="noopener noreferrer">Sweeps Atlas</a> and <a href="https://online-sweepstakes.com/" target="_blank" rel="noopener noreferrer">Online-Sweepstakes</a> are secondary discovery sources.</li>
+      <li><strong>Local and direct.</strong> Check <a href="https://www.kmfa.org/twelve-days-of-giveaways/" target="_blank" rel="noopener noreferrer">KMFA Austin</a>, <a href="https://www.audacy.com/mix965houston/contest-rules" target="_blank" rel="noopener noreferrer">Audacy Houston</a>, local retailers, tourism boards, and official hotel and airline campaign pages. Use the social accounts linked from sponsor sites. KMFA remains a lead while its full rules are unavailable.</li>
+    </ul>
+  </div></details></section>
+</main>
+<dialog id="editor">
+  <form id="entryForm"><h2 id="editorTitle">Log an entry</h2>
+    <div class="fields">
+      <label>Entry date in sponsor’s time zone<input name="date" type="date" required></label>
+      <label id="poolLabel">Official prize pool name<input name="pool" maxlength="80"></label>
+      <label>Entry status<select name="status"><option>Attempt unverified</option><option>Confirmed submission</option></select></label>
+      <label>Personal minutes<input name="minutes" type="number" min="0" step=".1"></label>
+      <label>Confirmation or notice notes<input name="note" maxlength="160" placeholder="Keep personal information out"></label>
+    </div>
+    <details id="outcomeFields"><summary>Claim, outcome and value</summary><div class="fields">
+      <label>Outcome<select name="outcome"><option>Pending</option><option>Potential win</option><option>Win verified</option><option>Prize received</option><option>Not selected</option><option>Declined</option></select></label>
+      <label>Claim deadline in CT<input name="claim" type="datetime-local"></label>
+      <label>Prize received<input name="prize" maxlength="130"></label>
+      <label>Minutes saved<input name="saved" type="number" min="0" step=".1"></label>
+      <label>Advertised prize value ($)<input name="arv" type="number" min="0" step=".01"></label>
+      <label>Cash, proceeds or use value ($)<input name="value" type="number" min="0" step=".01"></label>
+      <label>Estimated taxes ($)<input name="tax" type="number" min="0" step=".01"></label>
+      <label>Expenses ($)<input name="cost" type="number" min="0" step=".01"></label>
+    </div></details>
+    <p id="entryHint" class="muted"></p><p id="formError" class="error" role="alert"></p>
+    <div class="row"><button class="primary">Save record</button><button type="button" id="cancel">Cancel</button></div>
+  </form>
+</dialog>
+<script type="application/json" id="private-contact">{}</script>
+<script type="application/json" id="entry-receipts">[]</script>
+<script type="application/json" id="portable-backup">null</script>
+<script>
+const rows = [
+["ramsey","Ramsey Cash Giveaway","The Lampo Group","Cash","Recurring daily entries","2026-12-20T23:59-06:00","Daily","America/Chicago","US/DC 18+. Prior winners excluded.","$10,000 grand + $500 final-week draw","2 remaining","Cash at face value",40,"Free web form or email sweepstakes@ramseysolutions.com with subject Ramsey Cash Giveaway, your first and last name, email address, and a statement asking to enter. Use one route per day.","Automation prohibited","Multiple automated and third-party entries void. Email route avoids providing a phone number.","High · national brand and a long campaign","After Dec 20","Phone or email","2 business days to reply, 7 business days for documents","https://www.ramseysolutions.com/giveaway/ramsey-cash-giveaway","https://www.ramseysolutions.com/company/policies/ramsey-cash-giveaway-official-rules"],
+["circle","31 Days of Circle K","Circle K Stores","Cash","Recurring daily entries","2026-12-31T22:59-06:00","Daily","America/New_York","US/DC 18+, except RI.","$25,000 cash grand prize","1 on web route","$25,000 before tax",120,"Free sponsor-linked web form. One form grants the daily maximum of 82 drawing entries. App and web grand-prize credits do not stack.","Manual submission required","No explicit permission for entry automation or autofill found. Full name, address, phone, email and age. Marketing consent optional. App-only prizes have separate mechanics.","High · nationwide cash and repeat entries","Jan 15","Email, text, phone or mail","72 hours from notification","https://form.jotform.com/263073983037361","https://www.circlek.com/31-days-of-circle-k/rules"],
+["trukd","TRUKD 12 Days of Christmas","TRUKD","Outdoor gear","Quick wins","2026-12-24T11:00-06:00","Once","America/New_York","Contiguous US 18+.","Outdoor gear rotates. Day-specific ARV varies.","1/day through Dec 24","$0 transferable prize value. Use depends on gear.",25,"Free email registration covers remaining drawings. The cutoff shown is the final announced draw time. Enter earlier.","Rules unclear","Email entry. Review signup consent before proceeding. Prizes are nontransferable.","Lower relative · specialist overlanding audience and several draws","Daily at 11 a.m. CT","Email","As instructed","https://gettrukd.com/pages/12-days-of-christmas","https://gettrukd.com/pages/12-days-of-christmas"],
+["elrancho","El Rancho 12 Days of Giveaways","Mexico Foods LLC","Gift cards, appliance, gaming, handbag","Local and niche opportunities","2026-12-24","Daily","America/Chicago","TX residents 18+ within 30 miles of an El Rancho store.","Dec 17 Cuisinart + $50. Dec 18 $200. Dec 20 $300. Dec 21 Breville + $100. Dec 22 $500. Dec 23 Switch Lite. Dec 24 Michael Kors purse.","1 expected per day","$0 transferable prize value. Gift-card use at face if you shop there.",90,"Free. Use the date's official Instagram prompt or Rewards app. Dec 17, 21 and 22 social windows are 8 a.m.–11:59 p.m. CT. Check the individual day, including app timing and any alternate method. The rules also offer a same-day free email route to Communications@Heritagegrocers.com with name, email, phone, home address and nearest store address. Use one route. The overall promotion ends at 1 a.m. CT Dec 25. Enter each prize on its advertised date and verify the applicable daily cutoff.","Manual submission required","Public Instagram actions or app registration. Local pickup and possible ID/release. Use sponsor page to verify contact.","Lower relative · 30-mile Texas restriction and local redemption","By day","Sponsor page and entry contact channel","Allow 3 calendar days for documents","https://www.elranchoinc.com/12-days-of-giveaways/","https://www.elranchoinc.com/wp-content/uploads/sites/4/2026/12/El-Rancho-12-Days-Event-_Giveaway-Rules-1.pdf"],
+["ama","AmaAdvent Calendar Giveaway","AmaWaterways","Travel","High-value opportunities","2026-12-28T14:00-06:00","Once","America/Los_Angeles","US/DC 21+, excluding AK, FL, HI, NY and RI.","$10,000 Danube cruise + 3 × $25.80 keepsakes","4","$0 resale. Value the cruise at what you would pay, less airfare and extras.",45,"Free name, email and state form. Marketing optional. Social follows and comments unnecessary for direct entry.","Automation prohibited","Limited entry data. Select 2027 sailings, companion 21+, extra travel expenses, verified cruise winner W-9.","High · national travel promotion and a single cruise","After Dec 28","social@amawaterways.com by Dec 31 initially","5 calendar days from notification","https://cloud.amawaterways-email.com/amaadvent-giveaway-signup","https://www.amawaterways.com/terms-conditions/amaadvent-giveaway"],
+["yesway","Route 66 Truck Sweepstakes","Yesway","Vehicle","Local and niche opportunities","2027-01-05T23:59-06:00","Daily","America/Chicago","18+/age of majority in AZ, MO, NE, NM, OK, SD, TX or WY.","Ford F-150 ($60,000) + up to $5,000 eligible fees","1 grand prize","Credit $0 resale. Get dealer bids by VIN and trim before valuing truck.",60,"Free web route. Use the Route 66 truck link, distinct from other Yesway promotions.","Automation prohibited","Name, email, phone. Pickup, insurance, title, tax and possible background check. Unused allowance forfeited.","Medium · eight states, high prize and long campaign","Jan 29","Email, phone or entry contact","Respond within 5 business days. Docs can be due within 5 days.","https://yesway.com/sweepstakes/","https://allsups.com/wp-content/uploads/2026/11/Route-66-Truck-Sweepstakes-Official-Rules-11.4.2026.pdf"],
+["dutch","Dutch Bros Gift Card Sweepstakes","DB Franchising USA","Gift card","Manual attention required","2027-01-01T01:59-06:00","Once","America/Los_Angeles","US 18+. Genuine new app users only.","$500 Dutch Bros gift card","10","$0 transferable prize right. Up to $500 in planned purchases.",120,"Free app signup with DUTCHMAS. Signup begins Dec 17 at 9 a.m. CT.","Automation prohibited","New rewards account, app terms and in-app notification. Possible ID and publicity release.","Medium · new-user requirement and 10 prizes","Jan 4","Dutch Bros app","5 days","https://www.dutchbros.com/holiday-giveaway/","https://www.dutchbros.com/holiday-giveaway/"],
+["travel","2-2-2 Pro Sports Getaway","Travel + Leisure Resort Development and Sports Resorts Development","Travel","High-value opportunities","2026-12-30T22:59-06:00","Once","America/New_York","US/DC age 28+.","Sports trip for two with flights, hotel and ride credit, up to $3,000","1","$0 resale. Use only if the approved event replaces planned spending.",100,"Free online entry. Inspect the resort form for optional marketing and phone consent.","Rules unclear","Resort promotion. Hotel requires card for incidentals, sponsor approves game, winner pays extras. Nontransferable.","Medium · age floor and event focus limit some entrants","Dec 31","Brandmovers by email","48 hours","https://222getaways.com/pro-sport","https://222getaways.com/pro-sport-rules"],
+["arizona","AriZona Legends Tour Sweeps","Arizona Beverages USA","Vehicle","High-value opportunities","2026-12-31T21:59-06:00","Once","America/New_York","Contiguous US/DC 18+ and age of majority.","Used 1990 Mazda Miata, $10,000 ARV","1","Pending inspection and market bids. Budget $0 until condition/title are verified.",45,"Free form requests email and mobile. Marketing opt-in optional. Rules specify EDT literally, so the displayed cutoff uses that earlier reading.","Automation prohibited","Mechanically reproduced entries excluded. Used as-is. Winner covers transport, title, insurance and taxes.","High · national brand, long run and one vehicle","Jan 16","Email and phone","7 days to accept in writing","https://drinkarizona.com/pages/arizona-x-hot-wheels-giveaway","https://drinkarizona.com/pages/hot-wheels-x-arizona-sweeps-terms"],
+["camping","Camping World Win a New RV","FreedomRoads LLC","Vehicle","High-value opportunities","2026-12-31T22:59-06:00","Once","America/New_York","Contiguous US/DC 18+/age of majority with valid license. Prior-win exclusions.","Keystone Coleman 13B, $10,399 MSRP","1 final draw","Obtain dealer bids after confirming transfer terms. $0 credited before ownership.",90,"Free form. One per listed entry period. Earlier valid entries carry forward. This tracker conservatively allows one log for the final pool.","Automation prohibited","Electronically reproduced entries excluded. Name, email, phone, ZIP. Marketing optional. W-9, pickup, title and insurance.","High · year-long pool with carryover","Jan 3","Email or phone","48 hours to reply. Two weeks for notarized forms.","https://go.campingworld.com/2026-cw-giveaway/","https://go.campingworld.com/2026-cw-giveaway/rules/"],
+["fca","FCA US 2026 Vehicle Sweepstakes","FCA US LLC","Vehicle","High-value opportunities","2026-12-31T23:59-06:00","Daily","America/Chicago","US/DC residents 18+, physically in US/DC, with valid US license.","Up to $100,000 credit toward one eligible vehicle","1","$0 resale on credit. Price the actual vehicle and taxes separately.",90,"Free official online route. Sponsor rules link the form. Form could not be loaded during research. Open and verify before entering.","Automation prohibited","Entrant must submit personally. Dealer pickup, license and insurance. Unused credit forfeited and federal taxes apply.","High · national year-long promotion and large credit","Jan 15","Phone, email or mail around Jan 18","3 business days to reply, 7 days for release","https://sweeps.stellantisexperiences.com/","https://fcaentertowin.com/rules.pdf"],
+["santa","Uncork an Extraordinary Moment","Herita USA","Household","Manual attention required","2026-12-31T22:59-06:00","Once","America/New_York","21+. TX eligible. See state list and shorter Louisiana period.","Set of five scented candles, $77","725 overall across four draws. Final allocation unstated.","$0–$77 personal use. No resale value credited pending transfer check.",55,"Free website form after age gate. Marketing and promotional SMS optional.","Automation prohibited","DOB and form contact data. Review publicity, privacy and prize terms.","Medium · broad pool offset by 725 prizes","Jan 10 final draw","Email or telephone around Jan 11","2 days to respond and send any requested ID or release","https://www.santamargheritawines.com/holidaygiveaway","https://www.santamargheritawines.com/holidaygiveawayrules"],
+["driscoll","Driscoll’s December Recipe Review","Driscoll’s","Prepaid card","Manual attention required","2027-01-01T01:59-06:00","Once","America/Los_Angeles","US/DC or Canada 18+/age of majority.","$100 prepaid Visa for US winner","1 December winner","Up to $100 in planned purchases. Nontransferable.",150,"Free online route requires a genuine featured-recipe review with #SweepstakesEntry. From recipe list find Blackberry Brie Puff Pastry Stars. Mail alternative costs postage.","Automation prohibited","Public review, nickname and email. Sponsor can use review. Skip if you cannot write from genuine experience.","Lower relative · genuine review adds effort and entries reset monthly","Jan 11","Email within 7 business days","7 business days to respond","https://www.driscolls.com/recipes","https://www.driscolls.com/Recipe-Sweepstakes-Rules"],
+["callaway","Callaway Quarterly Gift Card","Callaway Golf","Gift card","Local and niche opportunities","2026-12-31T23:59-06:00","Once","America/Chicago","US/DC 18+ and within US when entering.","$600 Callaway gift card","1 Q4 winner","$0 resale. Up to $600 on eligible purchases you planned.",45,"Free official form or official Meta lead ad. One per quarter across routes. Skip if already entered Q4.","Automation prohibited","Email subject to verification. Nontransferable, no cash redemption. Rules contain a stray 2025 reference alongside explicit 2026 dates.","Medium · golf-specific prize and one quarterly winner","After Q4","Email","3 days for acceptance forms","https://www.callawaygolf.com/gift-card-sweeps","https://www.callawaygolf.com/gift-card-sweeps"],
+["pinch","New Year, New Adventure","American Hometown Media / Just A Pinch","Gift card","Manual attention required","2027-01-25T22:59-06:00","Once","America/Chicago","US/DC 18+.","$250 gift card advertised outside the rules. Confirm issuer and value.","1 reported by directory","$0–$250 personal use. Transfer prohibited.",60,"Free contact form. Rules allow unlimited manual entries. Pilot caps at one because repeat entries consume time. Rules say CDT in January so cutoff uses earlier literal conversion.","Automation prohibited","Winner must provide SSN or TIN and grants publicity rights. Hold if this exceeds your privacy budget.","High · unlimited entries can concentrate the pool","About 6 days after close","Email","Sponsor must reach winner within 72 hours after selection","https://justapinch.com/sweepstakes/sweepstake/new-year-new-adventure-sweepstakes-1795209936","https://www.justapinch.com/sweepstakes/official-rules/new-year-new-adventure-sweepstakes-1795209936"],
+["sa","Sweepstakes Advantage Christmas","Sweepstakes Advantage","Gift card","Manual attention required","2027-01-05T22:59-06:00","Once","America/New_York","US/DC 18+.","$250 Amazon gift card","1","Up to $250 in planned purchases. No resale assumed.",55,"Free entry with emailed confirmation. Free sponsor newsletter enrollment is part of entry. Hold unless approved.","Automation prohibited","Email and entry confirmation required. Winner first name, last initial and state may be public.","High · audience consists of sweepstakes entrants","Jan 7","Email within about 7 days","7 days to respond","https://www.sweepsadvantage.com/giveaway.php?c=christmas2026","https://www.sweepsadvantage.com/giveaway-rules.php?c=christmas2026"],
+["g","G Adventures Holiday Holiday","G Adventures","Travel","Manual attention required","2026-12-22T22:59-06:00","Once","America/New_York","18+ in eligible countries including US. See rules.","Tour voucher up to $4,999","1","$0 resale. Use only if tour offsets a planned trip.",60,"Free entry requires joining or confirming the marketing newsletter. Hold unless approved.","Rules unclear","Nontransferable. Single booking, unused value lost, extras and required medical insurance at winner/guest expense.","High · international audience and one prize","Around Jan 21","Contact provided at entry","7 days for winner and guest documents","https://www.gadventures.com/campaigns/holiday-giveaway/","https://www.gadventures.com/campaigns/holiday-giveaway/"],
+["edikted","Edikted December Customer Survey","Edikted","Store credit","Manual attention required","2027-01-01T01:59-06:00","Once","America/Los_Angeles","US/DC 18+.","$250 Edikted credit each","10","$0 resale. Up to $250 for personal purchases.",180,"Free survey. Use the survey referenced in the rules. If the link is unavailable, skip.","Automation prohibited","Broad rights to use entry, participant likeness and statements. Personal-use-only prize, nontransferable.","Medium · survey friction and 10 prizes","Around Dec 31","Email within 5 business days","48 hours","https://edikted.com/pages/edikted-customer-survey-sweepstakes-official-rules-december-2026","https://edikted.com/pages/edikted-customer-survey-sweepstakes-official-rules-december-2026"],
+["bubba","BUBBA Burger December Sweepstakes","BUBBA Foods","Household and gift cards","Manual attention required","2026-12-31T22:59-06:00","Once","America/New_York","US/DC 18+.","Prize package varies, up to $750","1 December winner","Unpriced until December contents and transfer terms confirmed.",45,"Free newsletter is mandatory, with a second click in the December contest email. Hold unless approved. Late signup may miss the send.","Rules unclear","Marketing email and possible winner publicity. Confirm actual prize from the December message.","Lower relative · prize email limits pool to subscribers who click","Within 3 weeks of December email","Email","3 business days","https://bubbafoods.com/sweepstakes-2026/","https://bubbafoods.com/bubba-burger-2026-monthly-sweepstakes-official-rules/"],
+["continental","Continental Tire 2026 CRM","Continental Tire","Household / vehicle supplies","Manual attention required","2026-12-31T22:59-06:00","Once","America/New_York","US/DC 18+, AL/NE 19, MS 21.","Four Continental tires, $1,200 ARV","1 stated grand prize","$0 resale. Value compatible tires at replacement cost less installation.",55,"Free via newsletter signup. Hold unless approved. The rules' main draw section and additional copy conflict. Monitor early.","Rules unclear","Marketing signup plus possible ID and release. Nontransferable tires. Plan fitment, mounting and disposal costs.","Medium · year-long pool but niche prize","Jan 10 per main rules","Email or alternate method","2 days conservative. Main section says 3.","https://continentaltire.com/newsletter-signup","https://continentaltire.com/monthly-sweepstakes-rules"],
+["knipex","KNIPEX Advent Calendar","KNIPEX-Werk / KNIPEX Tools LP","Tools","Recurring daily entries","2026-12-24","Daily","America/Chicago","US/Canada 18+.","Tools or other prizes shown in each daily window","Varies by day","Unknown until a specific model and terms are shown.",100,"Free daily question and form. Rules say 11:59 p.m. per day without a clear zone. Verify organizer clock and enter early.","Manual submission required","Name/email and possible publication of winner name and residence. Only one email address may be used.","Lower relative · specialized audience and daily question","After daily window","Email","3 weeks to respond","https://www.knipex-tools.com/advent-calendar","https://www.knipex-tools.com/knipex-advent-calendar-north-america-conditions-participation"],
+["netflix","Netflix Holiday Catalog","MSCHF Product Studio / Realtime Media","Collectibles","Manual attention required","2026-12-17T22:59-06:00","Per prize pool","America/New_York","US/DC 18+.","Novelty collectible, $7 per prize","1,750 available Dec 17 across five pools","Budget $0–$7. No premium resale assumed.",75,"Free from 11 a.m. CT Dec 17. One separate manual entry per person/email per pool. Log the exact pool name consistently.","Automation prohibited","Full street address and email for a small prize. Skip unless you particularly want a collectible.","High visibility · 350 winners per pool and a short window","Dec 18","See sponsor rules and entry email","Verify deadlines against notice","https://netflixholidaycatalog.com/","https://netflixholidaycatalog.com/rules"],
+["houston","MIX 96.5 Third Eye Blind + 311","Audacy Houston","Tickets","Local and niche opportunities","2026-12-18T13:00-06:00","Daily","America/Chicago","Check Audacy general rules linked on the contest page for local residency/age before texting.","Two July 23, 2027 tickets, $120 ARV","Up to 5","$0 resale assumed. Up to $120 in planned ticket spend.",20,"Listen Dec 17–18, 9 a.m.–1 p.m. CT and text announced keyword to 20357. Seconds to text exclude listening. Pilot logs at most one per day.","Manual submission required","Mobile number, possible carrier charges, valid email and free mobile ticketing account to claim.","Lower relative · live local keyword and multiple winners","Dec 21 around 10 a.m. CT","Check general rules and monitor phone/email","Check general rules and notice","https://www.audacy.com/mix965houston/contest-rules","https://www.audacy.com/mix965houston/contest-rules"]
+];
+const discovered = '2026-12-17';
+const central = 'America/Chicago';
+const index = Object.fromEntries(rows.map(row => [row[0], row]));
+const starts = {dutch:'2026-12-17T09:00-06:00',netflix:'2026-12-17T11:00-06:00'};
+const starter = {
+  ramsey:'The email route needs your name and email address. Use one route per day.',
+  trukd:'Sign up once with your sweepstakes email for the remaining gear draws.',
+  circle:'Use the free web form if you are comfortable sharing your home address and phone number.',
+  ama:'Use the short free form if you would take the cruise. Marketing is optional.',
+  elrancho:'Check your Texas store radius and today’s prize. Email is an alternative to the app or social entry.'
+};
+const sourceGroups = {
+  ramsey:'GiveOwl',circle:'PassiveYolk',trukd:'Sweepstakes Advantage',elrancho:'Sponsor search',
+  ama:'Sweepstakes Advantage',yesway:'MyStringBean',dutch:'Sponsor search',travel:'MyStringBean',
+  arizona:'GiveOwl',camping:'GiveOwl',fca:'GiveOwl',santa:'Sponsor search',driscoll:'GiveOwl',
+  callaway:'GiveOwl',pinch:'Sweepstakes Advantage',sa:'Sweepstakes Advantage',g:'Sweepstakes Advantage',
+  edikted:'GiveOwl',bubba:'GiveOwl',continental:'GiveOwl',knipex:'GiveOwl',
+  netflix:'Sweepstakes Advantage',houston:'Sponsor search'
+};
+const $ = id => document.getElementById(id);
+const dashboardMode=document.documentElement.dataset.dashboardMode;
+const dashboardId=document.documentElement.dataset.dashboardId;
+const storageKey='sweepstakes-experiment-2026-12-17'+
+  (dashboardMode==='portable'?'-portable-'+dashboardId:dashboardMode==='shared'?'-shared':'');
+let state=JSON.parse($('portable-backup').textContent)??{entries:[],activity:[]};
+let githubConnection;
+let githubBusy=false;
+try {
+  const stored = localStorage.getItem(storageKey);
+  if (stored) state = JSON.parse(stored);
+} catch {
+  $('storageMessage').textContent = 'Browser storage is unavailable. Export a backup to keep your work.';
+}
+const usd = n => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(n);
+const today = (zone, date = new Date()) => new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+const nextDay = date => new Date(Date.parse(date + 'T12:00Z') + 86400000).toISOString().slice(0,10);
+const deadlineTime = row => Date.parse(row[5].length === 10 ? row[5] + 'T23:59:59-06:00' : row[5]);
+const deadlineText = row => row[5].length === 10 ? row[5] + ' · verify daily cutoff' :
+  new Intl.DateTimeFormat('en-US',{timeZone:central,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(row[5])) + ' CT';
+const closeDay = row => row[5].length === 10 ? row[5] : today(row[7], new Date(row[5]));
+const money = (records,key) => records.reduce((sum,entry) => sum + (Number(entry[key]) || 0),0);
+const personal = records => money(records,'minutes');
+const wins = records => records.filter(x=>x.outcome==='Win verified'||x.outcome==='Prize received');
+const received = records => records.filter(x=>x.outcome==='Prize received');
+const confirmed = records => records.filter(x=>x.status==='Confirmed submission');
+const conflict = (a,b,row) => a.contest===b.contest && a.id!==b.id &&
+  (row[6]==='Once' || (row[6]==='Daily' && a.date===b.date) ||
+    (row[6]==='Per prize pool' && a.pool.trim().toLowerCase()===b.pool.trim().toLowerCase()));
+
+function node(tag, text, props = {}) {
+  return Object.assign(document.createElement(tag), {textContent:text ?? ''}, props);
+}
+function link(text, href) {
+  return node('a',text,{href,target:'_blank',rel:'noopener noreferrer'});
+}
+function save() {
+  try {
+    localStorage.setItem(storageKey,JSON.stringify(state));
+    $('storageMessage').textContent = 'Saved in this browser.';
+  } catch {
+    $('storageMessage').textContent = 'This browser could not save locally. Export a backup before closing.';
+  }
+  render();
+  if (githubConnection && !githubBusy) syncGitHub();
+}
+function makeTable(headers, items) {
+  const table = node('table');
+  const head = table.createTHead().insertRow();
+  for (const title of headers) head.append(node('th',title,{scope:'col'}));
+  const body = table.createTBody();
+  for (const itemsRow of items) {
+    const row = body.insertRow();
+    for (const value of itemsRow) {
+      const cell = row.insertCell();
+      if (value instanceof Node) cell.append(value);
+      else cell.textContent = value;
+    }
+  }
+  return table;
+}
+function queueStatus(row, now) {
+  if (starts[row[0]] && now < Date.parse(starts[row[0]])) return 'Opens later today';
+  if (now > deadlineTime(row)) return 'Closed';
+  const logs = state.entries.filter(x=>x.contest===row[0]);
+  if (row[6]==='Per prize pool') return logs.length ? 'Check logged pools' : 'Open';
+  if (row[6]==='Once' && logs.length) return 'Already logged';
+  const date = today(row[7],new Date(now));
+  if (!logs.some(x=>x.date===date)) return 'Open';
+  const next = nextDay(date);
+  return next <= closeDay(row) ? 'Next sponsor day ' + next : 'Final entry window logged';
+}
+function statusPill(text, tone) {
+  return node('span',text,{className:'status tone-'+tone});
+}
+function queuePill(status) {
+  if (status==='Open') return statusPill('Open for entry','enter');
+  if (status==='Closed') return statusPill(status,'neutral');
+  if (status==='Opens later today'||status==='Check logged pools') return statusPill(status,'waiting');
+  return statusPill(status,'entered');
+}
+function outcomePill(entry) {
+  if (claimPending(entry)) return statusPill(entry.outcome,'claims');
+  return statusPill(entry.outcome,entry.outcome==='Prize received'?'entered':'neutral');
+}
+function card(row, now) {
+  const [id,name,sponsor,type,group,,frequency,,eligibility,prize,winners,resale,seconds,method,automation,privacy,competition,draw,notify,claim,entry,rules] = row;
+  const item = node('article','',{className:'card'});
+  const status = queueStatus(row,now);
+  const statusLine = node('div','',{className:'status-line'});
+  statusLine.append(queuePill(status),node('small',deadlineText(row)));
+  item.append(node('h3',name),node('p',prize),statusLine);
+  if (Object.hasOwn(starter,id)) item.append(node('p',starter[id],{className:'method muted'}));
+  const detail = node('details');
+  detail.append(node('summary','Entry rules and prize details'));
+  const list = node('dl');
+  for (const [label,value] of Object.entries({
+    Sponsor:sponsor, Category:type, Eligibility:eligibility, Frequency:frequency, Winners:winners,
+    'Resale or use':resale, 'Estimated effort':seconds+' seconds', 'Free entry':method,
+    Automation:automation, 'Privacy and restrictions':privacy, Competition:competition,
+    Drawing:draw, Notification:notify, 'Claim window':claim, 'Discovered':discovered,
+    'Discovery source':sourceGroups[id], Verification:'Reviewed sponsor-provided rules. Check live availability and eligibility before entering.'
+  })) list.append(node('dt',label),node('dd',value));
+  detail.append(list);
+  const actions = node('div','',{className:'row'});
+  const entryAvailable = status==='Open' || status==='Check logged pools';
+  if (entryAvailable) {
+    const entryLink = link('Official entry',entry);
+    entryLink.className='entry-link';
+    actions.append(entryLink);
+  }
+  const log = node('button','Log entry',{type:'button',className:'record'});
+  log.onclick = () => edit(row);
+  actions.append(link('Official rules',rules),log);
+  item.append(detail,actions);
+  return item;
+}
+function renderQueue(now) {
+  const search = $('search').value.trim().toLowerCase();
+  const filter = $('filter').value;
+  const startHere = filter==='Start here' && !search;
+  const found = rows.filter(row => {
+    if (!row.slice(1,4).concat(row[9]).join(' ').toLowerCase().includes(search)) return false;
+    if (filter==='All opportunities') return true;
+    if (deadlineTime(row)<now || (starts[row[0]] && Date.parse(starts[row[0]])>now)) return false;
+    if (filter==='Start here') return !startHere || Object.hasOwn(starter,row[0]);
+    if (filter==='Ready to review') return ['Open','Check logged pools'].includes(queueStatus(row,now));
+    if (filter==='Open now') return true;
+    if (filter==='Expiring soon') return deadlineTime(row)-now<=3*86400000;
+    if (filter==='Quick wins under 30 sec') return row[12]<30 && row[0]!=='houston';
+    if (filter==='Recurring daily entries') return row[6]==='Daily';
+    return row[4]===filter;
+  });
+  if (startHere) {
+    const order = Object.keys(starter);
+    found.sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]));
+  }
+  $('count').textContent = found.length + ' of ' + rows.length;
+  $('cards').replaceChildren(...(found.length ? found.map(row=>card(row,now)) : [node('p','No contests match this view.')]));
+}
+function claimPending(entry) {
+  return entry.outcome==='Potential win'||entry.outcome==='Win verified';
+}
+function renderLedger() {
+  const mode = $('logFilter').value;
+  const visible = state.entries.filter(entry=>{
+    if (mode==='Unverified attempts') return entry.status==='Attempt unverified';
+    if (mode==='Claims to check') return claimPending(entry);
+    if (mode==='Prizes received') return entry.outcome==='Prize received';
+    return true;
+  });
+  const ledgerRows=visible.sort((a,b)=>b.date.localeCompare(a.date)).map(entry=>{
+    const row=index[entry.contest];
+    const button=node('button','Edit',{type:'button',className:'record'});
+    button.onclick=()=>edit(row,entry);
+    const next=row[6]==='Daily' && nextDay(entry.date)<=closeDay(row) ? nextDay(entry.date) : '—';
+    const name=node('div');
+    name.append(link(row[1],row[20]));
+    const detail=node('details');
+    detail.append(node('summary','Details'));
+    const list=node('dl');
+    for (const [label,value] of Object.entries({
+      Pool:entry.pool,'Next sponsor day after entry':next,'Entry deadline':deadlineText(row),Drawing:row[17],
+      'Notification method':row[18],'Standard claim window':row[19],Notes:entry.note,
+      'Prize received':entry.prize,Net:entry.outcome==='Prize received' ? usd((+entry.value||0)-(+entry.tax||0)-(+entry.cost||0)) : ''
+    })) if (value) list.append(node('dt',label),node('dd',value));
+    detail.append(list);
+    name.append(detail);
+    const submission = entry.status==='Attempt unverified' ?
+      statusPill('Unverified attempt','waiting') : statusPill('Confirmed','entered');
+    return [name,entry.date,submission,outcomePill(entry),
+      entry.claim ? entry.claim.replace('T',' ')+' CT' : '—',button];
+  });
+  $('ledger').replaceChildren(ledgerRows.length ? makeTable(['Contest','Entered','Submission','Outcome','Claim deadline','Edit entry'],ledgerRows) :
+    node('p',state.entries.length?'No entries match this view.':'No submissions or attempts logged yet.'));
+}
+function render() {
+  const now = Date.now();
+  renderQueue(now);
+  const entries = state.entries;
+  const run = entries.filter(x=>x.date>=discovered && x.date<='2027-01-15');
+  const activity = state.activity.filter(x=>x.date>=discovered && x.date<='2027-01-15');
+  const minutes = personal(run)+personal(activity);
+  const grossReceived = money(received(run),'value');
+  const net = grossReceived-money(received(run),'tax')-money(run,'cost')-money(activity,'cost');
+  const metrics = {'Confirmed submissions':confirmed(run).length,'Unverified attempts':run.length-confirmed(run).length,
+    'Personal minutes':Math.round(minutes*10)/10,'Minutes saved':Math.round((money(run,'saved')+money(activity,'saved'))*10)/10,
+    'Verified wins':wins(run).length,'Advertised value won':usd(money(wins(run),'arv')),'Usable value received':usd(grossReceived),
+    'Taxes on received prizes':usd(money(received(run),'tax')),'Expenses':usd(money(run,'cost')+money(activity,'cost')),
+    'Net value received':usd(net),'Net per personal hour':minutes ? usd(net*60/minutes) : '—'};
+  $('metrics').replaceChildren(...Object.entries(metrics).map(([label,val])=>{
+    const cell = node('div','',{className:'metric'});
+    cell.append(node('strong',val),node('small',label));
+    return cell;
+  }));
+  const slices = [
+    ['Source',x=>sourceGroups[x.contest]||'Unknown'],
+    ['Prize type',x=>index[x.contest][3]],
+    ['Frequency',x=>index[x.contest][6]]
+  ];
+  const data = slices.flatMap(([name,group])=>[...new Set(run.map(group))].map(key=>{
+    const items=run.filter(x=>group(x)===key);
+    return [name,key,confirmed(items).length,personal(items),wins(items).length,
+      usd(money(received(items),'value')-money(received(items),'tax')-money(items,'cost'))];
+  }));
+  $('breakdown').replaceChildren(data.length ? makeTable(['Group','Name','Confirmed','Minutes','Wins','Net'],data) : node('p','Performance appears after you log entries.'));
+  const claims = entries.filter(claimPending).sort((a,b)=>(a.claim||'z').localeCompare(b.claim||'z'));
+  const claimList = node('ul','',{className:'claim-list'});
+  for (const entry of claims) {
+    const row=index[entry.contest];
+    const item=node('li');
+    const button=node('button',row[1],{type:'button',className:'record'});
+    button.onclick=()=>edit(row,entry,true);
+    item.append(button,node('div',entry.claim ? entry.claim.replace('T',' ')+' CT' : 'Verify claim deadline'));
+    claimList.append(item);
+  }
+  $('pending').replaceChildren(claims.length ? claimList : node('p','No winning notices logged.'));
+  renderLedger();
+  $('activity').textContent=state.activity.length ? state.activity.length+' separate activity records saved.' : '';
+}
+let editing, selected;
+const entryForm=$('entryForm');
+const fields=entryForm.elements;
+function edit(row, record, showOutcome = false) {
+  selected=row;
+  editing=record;
+  entryForm.reset();
+  $('outcomeFields').open=showOutcome||Boolean(record && record.outcome!=='Pending');
+  $('editorTitle').textContent=row[1];
+  $('poolLabel').style.display=row[6]==='Per prize pool'?'flex':'none';
+  fields.pool.required=row[6]==='Per prize pool';
+  fields.date.max=[today(row[7]),closeDay(row)].sort()[0];
+  fields.date.value=record?.date||fields.date.max;
+  for (const [key,value] of Object.entries(record||{})) {
+    if (fields.namedItem(key)) fields.namedItem(key).value=value;
+  }
+  $('formError').textContent='';
+  $('entryHint').textContent='Entry window uses '+row[7]+'. Use only the actual sponsor confirmation to mark a submission confirmed.';
+  $('editor').showModal();
+}
+$('cancel').onclick=()=>$('editor').close();
+function validate(entry, existing, row) {
+  if (entry.date < discovered || entry.date > closeDay(row)) return 'Use an eligible date within the experiment.';
+  if (row[6]==='Per prize pool' && !entry.pool.trim()) return 'Enter the name of the official prize pool.';
+  if (existing.some(x=>conflict(x,entry,row))) return 'This window already has a record. Edit the existing entry in the log.';
+  if (entry.outcome==='Prize received' && (!entry.prize.trim()||entry.value==='')) return 'Record the received prize and its use or sale value. Enter 0 if it had no value to you.';
+  return '';
+}
+entryForm.onsubmit=event=>{
+  event.preventDefault();
+  if (githubBusy) return;
+  const entry={...Object.fromEntries(new FormData(entryForm)),contest:selected[0],id:editing?.id||crypto.randomUUID()};
+  const error=validate(entry,state.entries,selected);
+  if (error) { $('formError').textContent=error; return; }
+  state.entries=state.entries.filter(x=>x.id!==entry.id).concat(entry);
+  $('editor').close();
+  save();
+};
+$('work').elements.date.value=today(central);
+$('work').onsubmit=event=>{
+  event.preventDefault();
+  if (githubBusy) return;
+  const item=Object.fromEntries(new FormData(event.currentTarget));
+  if (item.date<discovered||item.date>'2027-01-15') {
+    $('storageMessage').textContent='Choose an activity date within December 17–January 15.';
+    return;
+  }
+  state.activity.push({...item,id:crypto.randomUUID()});
+  event.currentTarget.reset();
+  event.currentTarget.elements.date.value=today(central);
+  save();
+};
+function downloadFile(content, type, filename) {
+  const url=URL.createObjectURL(new Blob([content],{type}));
+  const a=node('a','',{href:url,download:filename});
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('backup').onclick=()=>{
+  downloadFile(JSON.stringify(state,null,2),'application/json','sweepstakes-backup-'+today(central)+'.json');
+};
+$('share-dashboard').onclick=()=>{
+  downloadFile(dashboardSnapshot(),'text/html','Sweepstakes Dashboard - Blank.html');
+};
+$('download-private').onclick=()=>{
+  const contact=$('include-contact').checked ? Object.fromEntries(
+    ['email','address','phone'].map(field=>[field,$('entry-'+field).value.trim()])
+  ) : {};
+  downloadFile(dashboardSnapshot(state,contact),'text/html','Sweepstakes Dashboard - Private '+today(central)+'.html');
+};
+function dashboardSnapshot(snapshot=null, contact={}) {
+  const copy=document.documentElement.cloneNode(true);
+  copy.dataset.dashboardMode=snapshot?'portable':'shared';
+  if (snapshot) copy.dataset.dashboardId=crypto.randomUUID();
+  else delete copy.dataset.dashboardId;
+  const safeJson=value=>JSON.stringify(value).replaceAll('<','\\u003c');
+  copy.querySelector('#private-contact').textContent=safeJson(contact);
+  copy.querySelector('#portable-backup').textContent=safeJson(snapshot);
+  copy.querySelector('#entry-receipts').textContent='[]';
+  const dynamic = ['activity','breakdown','cards','contact-status','count','entryHint','github-status',
+    'formError','ledger','metrics','pending','storageMessage'];
+  for (const id of dynamic) copy.querySelector('#'+id).replaceChildren();
+  copy.querySelector('#editorTitle').textContent='Log an entry';
+  copy.querySelector('#github-status').textContent='Local mode. No GitHub repository is connected.';
+  copy.querySelector('#github-connect button[type="button"]#github-sync').disabled=true;
+  copy.querySelector('#github-disconnect').disabled=true;
+  copy.querySelector('#github-use-remote').hidden=true;
+  copy.querySelector('#github-connect button.primary').disabled=false;
+  copy.querySelector('#entryForm button.primary').disabled=false;
+  copy.querySelector('#work button').disabled=false;
+  copy.querySelector('#restore').disabled=false;
+  for (const element of copy.querySelectorAll('input, textarea')) {
+    element.removeAttribute('value');
+    element.removeAttribute('checked');
+    if (element.tagName==='TEXTAREA') element.textContent='';
+  }
+  for (const element of copy.querySelectorAll('[open]')) element.removeAttribute('open');
+  return '<!doctype html>\n'+copy.outerHTML;
+}
+const statuses=['Attempt unverified','Confirmed submission'];
+const outcomes=['Pending','Potential win','Win verified','Prize received','Not selected','Declined'];
+const datePattern=/^\d{4}-\d{2}-\d{2}$/;
+const validMoney=(record,keys)=>keys.every(key=>typeof record[key]==='string' &&
+  (record[key]==='' || (/^\d+(\.\d+)?$/.test(record[key]) && Number.isFinite(+record[key]))));
+function mergeBackup(imported, existing=state) {
+  if (!Array.isArray(imported.entries)||!Array.isArray(imported.activity)) throw Error('Invalid backup');
+  const merged={entries:[...existing.entries],activity:[...existing.activity]};
+  for (const entry of imported.entries) {
+    if (!entry||typeof entry.id!=='string'||!Object.hasOwn(index,entry.contest)||!datePattern.test(entry.date)||
+      !statuses.includes(entry.status)||!outcomes.includes(entry.outcome)||typeof entry.pool!=='string'||
+      typeof entry.prize!=='string'||typeof entry.claim!=='string'||typeof entry.note!=='string'||
+      !validMoney(entry,['minutes','saved','cost','arv','value','tax'])) throw Error('Invalid entry');
+    if (merged.entries.some(x=>x.id===entry.id)) continue;
+    const error=validate(entry,merged.entries,index[entry.contest]);
+    if (error) throw Error(error);
+    merged.entries.push(entry);
+  }
+  for (const item of imported.activity) {
+    if (!item||typeof item.id!=='string'||!datePattern.test(item.date)||item.date<discovered||item.date>'2027-01-15'||
+      !validMoney(item,['minutes','saved','cost'])) throw Error('Invalid activity');
+    if (!merged.activity.some(x=>x.id===item.id)) merged.activity.push(item);
+  }
+  return merged;
+}
+$('restore').onchange=async event=>{
+  try {
+    const imported=JSON.parse(await event.target.files[0].text());
+    if (githubBusy) throw Error('Try again after GitHub sync finishes.');
+    state=mergeBackup(imported);
+    save();
+  } catch(error) { $('storageMessage').textContent='Backup merge stopped. '+error.message; }
+  event.target.value='';
+};
+const emptyLog=()=>({entries:[],activity:[]});
+const comparableFields={
+  entries:['id','contest','date','pool','status','outcome','claim','prize','minutes','saved','arv','value','tax','cost','note'],
+  activity:['id','date','minutes','saved','cost']
+};
+function sharedData(log) {
+  return Object.fromEntries(Object.entries(comparableFields).map(([key,fields])=>[
+    key,log[key].map(record=>Object.fromEntries(fields.map(field=>[field,record[field]])))
+  ]));
+}
+const equivalent=(left,right)=>JSON.stringify(left)===JSON.stringify(right);
+function mergeSharedLog(base, local, remote) {
+  const combined=emptyLog();
+  for (const key of Object.keys(combined)) {
+    const byId=records=>new Map(records.map(record=>[record.id,record]));
+    const previous=byId(base[key]);
+    const mine=byId(local[key]);
+    const theirs=byId(remote[key]);
+    for (const id of new Set([...theirs.keys(),...mine.keys()])) {
+      const old=previous.get(id);
+      const left=mine.get(id);
+      const right=theirs.get(id);
+      if (!equivalent(left,right) && !equivalent(left,old) && !equivalent(right,old)) {
+        const name=key==='entries' ? index[(left||right).contest][1] : 'Activity record';
+        throw new SyncConflict(name+' changed on both devices. Neither copy was overwritten.');
+      }
+      const next=equivalent(left,old) ? right : left;
+      if (!next) continue;
+      if (key==='entries' && combined.entries.some(record=>conflict(record,next,index[next.contest]))) {
+        throw new SyncConflict(index[next.contest][1]+' was logged separately on both devices. Neither copy was overwritten.');
+      }
+      combined[key].push(next);
+    }
+  }
+  return combined;
+}
+class SyncConflict extends Error {}
+async function githubRequest(connection, path='', options={}) {
+  const response=await fetch('https://api.github.com/repos/'+connection.repository+path,{
+    ...options,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000),
+    headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+connection.token,
+      'Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'}
+  });
+  if (!response.ok && !(path && [404,409,422].includes(response.status))) {
+    throw Error('GitHub returned '+response.status+'. Check the repository and its token permissions.');
+  }
+  return response;
+}
+async function privateRepository(connection) {
+  const response=await githubRequest(connection);
+  if ((await response.json()).private!==true) throw Error('Choose a private repository for your entry history.');
+}
+function setSyncBusy(busy) {
+  githubBusy=busy;
+  document.querySelector('#github-connect button.primary').disabled=busy;
+  document.querySelector('#entryForm button.primary').disabled=busy;
+  document.querySelector('#work button').disabled=busy;
+  $('restore').disabled=busy;
+  $('github-sync').disabled=busy||!githubConnection;
+  $('github-use-remote').disabled=busy||!githubConnection;
+  $('github-disconnect').disabled=busy||!githubConnection;
+}
+const githubPath='/contents/sweepstakes-log.json';
+async function syncGitHub(checkRepository=false, preferRemote=false) {
+  const connection=githubConnection;
+  if (!connection||githubBusy) return;
+  const status=$('github-status');
+  $('github-use-remote').hidden=true;
+  setSyncBusy(true);
+  status.textContent='Checking the shared GitHub log…';
+  try {
+    if (checkRepository) await privateRepository(connection);
+    const local=sharedData(state);
+    for (let attempt=0;attempt<2;attempt++) {
+      const read=await githubRequest(connection,githubPath);
+      if (!read.ok && read.status!==404) throw Error('GitHub could not read the shared log.');
+      const file=read.ok?await read.json():null;
+      const remote=file?sharedData(mergeBackup(
+        JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(file.content),char=>char.charCodeAt(0)))),
+        emptyLog()
+      )):emptyLog();
+      if (preferRemote && !file) throw Error('GitHub does not have a shared log to load yet.');
+      const combined=preferRemote?remote:mergeSharedLog(connection.base,local,remote);
+      if (!equivalent(combined,remote)) {
+        if (!checkRepository) await privateRepository(connection);
+        const bytes=new TextEncoder().encode(JSON.stringify(combined,null,2)+'\n');
+        const write=await githubRequest(connection,githubPath,{
+          method:'PUT',
+          body:JSON.stringify({
+            message:'Update shared sweepstakes log',
+            content:btoa(Array.from(bytes,byte=>String.fromCharCode(byte)).join('')),
+            ...(file?{sha:file.sha}:{})
+          })
+        });
+        if (write.status===409||write.status===422) {
+          if (attempt===0) continue;
+          throw Error('GitHub rejected the update. Check write access, branch rules, or changes from another device.');
+        }
+        if (!write.ok) throw Error('The shared log could not be saved to GitHub.');
+      }
+      connection.base=sharedData(combined);
+      state=combined;
+      try { localStorage.setItem(connection.baseKey,JSON.stringify(combined)); } catch {}
+      save();
+      status.textContent='Shared log up to date · '+connection.repository;
+      return;
+    }
+  } catch(error) {
+    status.textContent=error.message+' This browser still has your local log.';
+    $('github-use-remote').hidden=!(error instanceof SyncConflict);
+  } finally {
+    setSyncBusy(false);
+  }
+}
+$('github-connect').onsubmit=event=>{
+  event.preventDefault();
+  if (githubBusy) return;
+  const fields=event.currentTarget.elements;
+  const repository=fields.repository.value.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'');
+  const token=fields.token.value.trim();
+  if (!/^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+$/i.test(repository) || !/^github_pat_[a-z0-9_]+$/i.test(token)) {
+    $('github-status').textContent='Enter owner/repository and a fine-grained GitHub token.';
+    return;
+  }
+  const baseKey=storageKey+'-github-base-'+repository.toLowerCase();
+  let base=emptyLog();
+  try { base=JSON.parse(localStorage.getItem(baseKey))??base; } catch {}
+  fields.repository.value=repository;
+  fields.token.value='';
+  githubConnection={repository,token,baseKey,base};
+  syncGitHub(true);
+};
+$('github-sync').onclick=()=>syncGitHub();
+$('github-use-remote').onclick=()=>{
+  if (!githubBusy && window.confirm('Replace this browser’s entry and activity log with the GitHub copy? Export a backup first if you want to keep unsynced changes.')) {
+    syncGitHub(true,true);
+  }
+};
+$('github-disconnect').onclick=()=>{
+  githubConnection=undefined;
+  $('github-use-remote').hidden=true;
+  $('github-status').textContent='Disconnected. This browser keeps a copy of the latest log it loaded.';
+  setSyncBusy(false);
+};
+window.addEventListener('focus',()=>syncGitHub());
+$('filter').onchange=$('search').oninput=()=>renderQueue(Date.now());
+$('logFilter').onchange=renderLedger;
+const contactDefaults=JSON.parse($('private-contact').textContent);
+function wireContact(field, label) {
+  const input=$('entry-'+field);
+  const key=storageKey+'-entry-'+field;
+  const status=$('contact-status');
+  input.value=contactDefaults[field]||'';
+  try {
+    input.value=localStorage.getItem(key)??input.value;
+  } catch {
+    status.textContent='Local storage is unavailable. You can still copy details for this session.';
+  }
+  function saveContact() {
+    try {
+      localStorage.setItem(key,input.value.trim());
+    } catch {
+      status.textContent='Changes could not be saved in this browser.';
+    }
+  }
+  input.onchange=saveContact;
+  $('copy-'+field).onclick=async()=>{
+    const value=input.value.trim();
+    input.focus();
+    if (!value) {
+      status.textContent='Enter your '+label+' first.';
+      return;
+    }
+    saveContact();
+    try {
+      await navigator.clipboard.writeText(value);
+      status.textContent='Copied '+label+'. Paste it into the sponsor form.';
+    } catch {
+      input.select();
+      status.textContent='Selected '+label+'. Press Command+C or Ctrl+C to copy.';
+    }
+  };
+}
+wireContact('email','email');
+wireContact('address','mailing address');
+wireContact('phone','phone number');
+function openGuide() {
+  if (location.hash==='#guide'||location.hash==='#shared-log') {
+    document.querySelector(location.hash+' details').open=true;
+  }
+}
+window.addEventListener('hashchange',openGuide);
+openGuide();
+
+// Import verified receipts without overwriting notes or claim details already saved.
+function recordConfirmation(contest, date, note) {
+  const id = contest+'-confirmation-'+date;
+  const existing = state.entries.find(entry=>entry.id===id ||
+    (entry.contest===contest && entry.date===date));
+  if (existing?.status==='Confirmed submission') return false;
+  if (existing) {
+    existing.status='Confirmed submission';
+  } else {
+    state.entries.push({
+      id, contest, date, pool:'', status:'Confirmed submission', outcome:'Pending',
+      claim:'', prize:'', minutes:'', saved:'', arv:'', value:'', tax:'', cost:'',
+      note
+    });
+  }
+  return true;
+}
+
+const confirmations=JSON.parse($('entry-receipts').textContent);
+if (confirmations.map(receipt=>recordConfirmation(...receipt)).some(Boolean)) save();
+else render();
+</script>
+</html>

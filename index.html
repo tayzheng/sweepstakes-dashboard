@@ -119,7 +119,7 @@
     <div class="row"><label>Show<select id="logFilter"><option>All entries</option><option>Unverified attempts</option><option>Claims to check</option><option>Prizes received</option></select></label></div>
     <div id="ledger" class="table"></div>
   </section>
-  <section class="panel tone-neutral"><details><summary>Experiment results and backups</summary><div class="stats" id="metrics"></div>
+  <section id="entry-backups" class="panel tone-neutral"><details><summary>Experiment results and backups</summary><div class="stats" id="metrics"></div>
     <details><summary>Performance by discovery source, prize type and entry frequency</summary><div id="breakdown" class="table"></div></details>
     <details><summary>Log time and expenses outside an entry</summary>
       <form id="work" class="row"><label>Date (CT)<input name="date" type="date" required></label><label>Personal minutes<input name="minutes" type="number" min="0" step=".1"></label><label>Minutes saved<input name="saved" type="number" min="0" step=".1"></label><label>Expenses in dollars<input name="cost" type="number" min="0" step=".01"></label><button>Log activity</button></form>
@@ -140,6 +140,7 @@
       <button type="button" id="github-disconnect" disabled>Disconnect</button>
     </form>
     <p class="muted" id="github-status" role="status">Local mode. No GitHub repository is connected.</p>
+    <p id="github-import-help" hidden><a href="#entry-backups">Import an entry backup</a> or connect from the dashboard where you originally logged your entries.</p>
     <p class="muted">Use a token scoped to this repository with Contents read and write. Enter it here only. The dashboard keeps the token in memory while this tab is open. Copy details use a separate encrypted file if you enable them. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a GitHub token</a></p>
     <h3>Download a private backup</h3>
     <p>Download an offline copy with the entries, statuses and activity on this device.</p>
@@ -557,6 +558,7 @@ function dashboardSnapshot(snapshot=null, contact={}) {
   for (const id of dynamic) copy.querySelector('#'+id).replaceChildren();
   copy.querySelector('#editorTitle').textContent='Log an entry';
   copy.querySelector('#github-status').textContent='Local mode. No GitHub repository is connected.';
+  copy.querySelector('#github-import-help').hidden=true;
   copy.querySelector('#contact-sync-status').textContent='Contact sync is locked. Your copy buttons still work locally.';
   copy.querySelector('#sync-contacts-now').disabled=true;
   copy.querySelector('#reload-contacts').hidden=true;
@@ -679,6 +681,7 @@ async function syncGitHub(checkRepository=false, preferRemote=false) {
   const connection=githubConnection;
   if (!connection||githubBusy) return;
   const status=$('github-status');
+  $('github-import-help').hidden=true;
   $('github-use-remote').hidden=true;
   setSyncBusy(true);
   status.textContent='Checking the shared GitHub log…';
@@ -720,7 +723,13 @@ async function syncGitHub(checkRepository=false, preferRemote=false) {
       state=combined;
       try { localStorage.setItem(connection.baseKey,JSON.stringify(combined)); } catch {}
       save();
-      status.textContent='Shared log up to date · '+connection.repository;
+      const count=combined.entries.length;
+      if (!count&&!combined.activity.length) {
+        status.textContent='Connected to '+connection.repository+' · No entries to sync.';
+        $('github-import-help').hidden=false;
+      } else {
+        status.textContent='Shared log up to date · '+count+' '+(count===1?'entry':'entries')+' · '+connection.repository;
+      }
       return;
     }
   } catch(error) {
@@ -761,6 +770,7 @@ $('github-use-remote').onclick=()=>{
 $('github-disconnect').onclick=()=>{
   githubConnection=undefined;
   $('github-use-remote').hidden=true;
+  $('github-import-help').hidden=true;
   $('github-status').textContent='Disconnected. This browser keeps a copy of the latest log it loaded.';
   $('contact-sync-status').textContent='Connect to GitHub to sync copy details.';
   updateContactSyncControls();
@@ -1151,7 +1161,7 @@ $('reload-contacts').onclick=()=>{
   if (window.confirm('Replace conflicting copy details in this browser with the encrypted GitHub copy?')) syncContactDetails(true);
 };
 function openGuide() {
-  if (location.hash==='#guide'||location.hash==='#shared-log') {
+  if (location.hash==='#guide'||location.hash==='#shared-log'||location.hash==='#entry-backups') {
     document.querySelector(location.hash+' details').open=true;
   }
 }

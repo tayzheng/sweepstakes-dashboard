@@ -87,6 +87,22 @@
         <button type="button" id="save-contacts" class="record">Save copy details</button>
         <p id="contact-status" class="muted" role="status"></p>
         <small>Saved here for future visits in this browser.</small>
+        <details id="contact-sync">
+          <summary>Sync copy details through GitHub</summary>
+          <p class="muted">Connect under Shared log first. On the device with your details, choose a passphrase to encrypt and sync them. Use the same passphrase once on your other device.</p>
+          <form id="unlock-contact-sync">
+            <label>Copy details passphrase<input type="password" name="passphrase" minlength="12" maxlength="500" required autocomplete="off"></label>
+            <div class="row">
+              <label class="inline"><input type="checkbox" name="remember" checked> Remember unlock in this browser</label>
+              <button type="submit" class="record">Unlock and sync</button>
+            </div>
+          </form>
+          <div class="row">
+            <button type="button" id="sync-contacts-now" class="record" disabled>Sync copy details now</button>
+            <button type="button" id="reload-contacts" class="record" hidden>Use GitHub copy</button>
+          </div>
+          <p id="contact-sync-status" class="muted" role="status">Contact sync is locked. Your copy buttons still work locally.</p>
+        </details>
         <details>
           <summary>Move copy details to another device</summary>
           <p class="muted">Download a private file here. Import it once in the dashboard on your other device. Keep the file private.</p>
@@ -124,7 +140,7 @@
       <button type="button" id="github-disconnect" disabled>Disconnect</button>
     </form>
     <p class="muted" id="github-status" role="status">Local mode. No GitHub repository is connected.</p>
-    <p class="muted">Use a token scoped to this repository with Contents read and write. Enter it here only. The dashboard keeps the token in memory while this tab is open and shares entry and activity records without your contact shortcuts. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a GitHub token</a></p>
+    <p class="muted">Use a token scoped to this repository with Contents read and write. Enter it here only. The dashboard keeps the token in memory while this tab is open. Copy details use a separate encrypted file if you enable them. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a GitHub token</a></p>
     <h3>Download a private backup</h3>
     <p>Download an offline copy with the entries, statuses and activity on this device.</p>
     <div class="row">
@@ -536,11 +552,16 @@ function dashboardSnapshot(snapshot=null, contact={}) {
   copy.querySelector('#private-contact').textContent=safeJson(contact);
   copy.querySelector('#portable-backup').textContent=safeJson(snapshot);
   copy.querySelector('#entry-receipts').textContent='[]';
-  const dynamic = ['activity','breakdown','cards','contact-status','contest-feed-status','count','entryHint','github-status',
+  const dynamic = ['activity','breakdown','cards','contact-status','contact-sync-status','contest-feed-status','count','entryHint','github-status',
     'formError','ledger','metrics','pending','storageMessage'];
   for (const id of dynamic) copy.querySelector('#'+id).replaceChildren();
   copy.querySelector('#editorTitle').textContent='Log an entry';
   copy.querySelector('#github-status').textContent='Local mode. No GitHub repository is connected.';
+  copy.querySelector('#contact-sync-status').textContent='Contact sync is locked. Your copy buttons still work locally.';
+  copy.querySelector('#sync-contacts-now').disabled=true;
+  copy.querySelector('#reload-contacts').hidden=true;
+  copy.querySelector('#unlock-contact-sync button').disabled=false;
+  copy.querySelector('#save-contacts').disabled=false;
   copy.querySelector('#refresh-contests').disabled=false;
   copy.querySelector('#github-connect button[type="button"]#github-sync').disabled=true;
   copy.querySelector('#github-disconnect').disabled=true;
@@ -725,9 +746,13 @@ $('github-connect').onsubmit=event=>{
   fields.repository.value=repository;
   fields.token.value='';
   githubConnection={repository,token,baseKey,base};
-  syncGitHub(true);
+  const connection=githubConnection;
+  syncGitHub(true).then(()=>restoreContactUnlock(connection));
 };
-$('github-sync').onclick=()=>syncGitHub();
+$('github-sync').onclick=async()=>{
+  await syncGitHub();
+  await syncContactDetails();
+};
 $('github-use-remote').onclick=()=>{
   if (!githubBusy && window.confirm('Replace this browser’s entry and activity log with the GitHub copy? Export a backup first if you want to keep unsynced changes.')) {
     syncGitHub(true,true);
@@ -737,9 +762,14 @@ $('github-disconnect').onclick=()=>{
   githubConnection=undefined;
   $('github-use-remote').hidden=true;
   $('github-status').textContent='Disconnected. This browser keeps a copy of the latest log it loaded.';
+  $('contact-sync-status').textContent='Connect to GitHub to sync copy details.';
+  updateContactSyncControls();
   setSyncBusy(false);
 };
-window.addEventListener('focus',()=>syncGitHub());
+window.addEventListener('focus',async()=>{
+  await syncGitHub();
+  await syncContactDetails();
+});
 const feedCacheKey='sweepstakes-public-contest-feed-v1';
 function applyContestFeed(feed) {
   if (feed?.version!==1||!Number.isFinite(Date.parse(feed.publishedAt))||
@@ -878,7 +908,8 @@ for (const [field,label] of Object.entries(contactFields)) wireContact(field,lab
 const contactInputsValid=()=>Object.keys(contactFields).every(field=>contactInput(field).reportValidity());
 $('save-contacts').onclick=()=>{
   if (contactInputsValid()&&storeContactValues(contactValues())) {
-    contactStatus.textContent='Copy details saved. They will be here when you return in this browser.';
+    contactStatus.textContent='Copy details saved in this browser.';
+    if (githubConnection?.contactUnlock) syncContactDetails();
   }
 };
 $('export-contacts').onclick=()=>{
@@ -915,12 +946,209 @@ $('import-contacts').onchange=async event=>{
     if (file.size>12000) throw Error('Choose a Sweepstakes Copy Details file.');
     const values=validateContactTransfer(JSON.parse(await file.text()));
     for (const [field,value] of Object.entries(values)) contactInput(field).value=value;
-    if (storeContactValues(values)) contactStatus.textContent='Copy details imported and saved in this browser.';
+    if (storeContactValues(values)) {
+      contactStatus.textContent='Copy details imported and saved in this browser.';
+      if (githubConnection?.contactUnlock) syncContactDetails();
+    }
   } catch(error) {
     contactStatus.textContent='Could not import copy details. '+error.message;
   } finally {
     event.target.value='';
   }
+};
+const contactVaultPath='/contents/sweepstakes-copy-details.encrypted.json';
+const contactVaultStatus=$('contact-sync-status');
+const contactVaultEncoder=new TextEncoder();
+const contactVaultDecoder=new TextDecoder();
+let contactSyncBusy=false;
+const encodeVaultBytes=bytes=>btoa(Array.from(bytes,byte=>String.fromCharCode(byte)).join(''));
+const decodeVaultBytes=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0));
+const rememberedContactKey=connection=>storageKey+'-contact-unlock-'+connection.repository.toLowerCase();
+const contactContext=(connection,salt)=>contactVaultEncoder.encode(
+  'sweepstakes-copy-details:v1:'+connection.repository.toLowerCase()+':'+salt
+);
+const importContactKey=bytes=>crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['encrypt','decrypt']);
+async function deriveContactKey(passphrase,salt) {
+  const password=await crypto.subtle.importKey('raw',contactVaultEncoder.encode(passphrase),'PBKDF2',false,['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({
+    name:'PBKDF2',salt:decodeVaultBytes(salt),iterations:600000,hash:'SHA-256'
+  },password,256));
+}
+async function encryptContactVault(connection,unlock,values) {
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const data=await crypto.subtle.encrypt({
+    name:'AES-GCM',iv,additionalData:contactContext(connection,unlock.salt)
+  },unlock.key,contactVaultEncoder.encode(JSON.stringify(values)));
+  return {version:1,salt:unlock.salt,iv:encodeVaultBytes(iv),ciphertext:encodeVaultBytes(new Uint8Array(data))};
+}
+async function decryptContactVault(connection,unlock,envelope) {
+  if (envelope.salt!==unlock.salt) throw Error('Unlock the shared copy details again with their current passphrase.');
+  let values;
+  try {
+    const plain=await crypto.subtle.decrypt({
+      name:'AES-GCM',iv:decodeVaultBytes(envelope.iv),additionalData:contactContext(connection,envelope.salt)
+    },unlock.key,decodeVaultBytes(envelope.ciphertext));
+    values=JSON.parse(contactVaultDecoder.decode(plain));
+  } catch {
+    throw Error('Could not unlock the shared copy details. Check the passphrase.');
+  }
+  if (!values||!Object.keys(contactFields).every(field=>typeof values[field]==='string'&&
+      values[field].length<=contactInput(field).maxLength)) throw Error('The shared copy details file has invalid fields.');
+  return Object.fromEntries(Object.keys(contactFields).map(field=>[field,values[field]]));
+}
+async function readContactVault(connection) {
+  const response=await githubRequest(connection,contactVaultPath);
+  if (response.status===404) return null;
+  if (!response.ok) throw Error('GitHub could not read the encrypted copy details.');
+  const file=await response.json();
+  if (typeof file.content!=='string'||file.content.length>12000) throw Error('Invalid encrypted copy details file.');
+  const envelope=JSON.parse(contactVaultDecoder.decode(decodeVaultBytes(file.content)));
+  if (envelope?.version!==1||typeof envelope.salt!=='string'||typeof envelope.iv!=='string'||
+      typeof envelope.ciphertext!=='string'||decodeVaultBytes(envelope.salt).length!==16||
+      decodeVaultBytes(envelope.iv).length!==12||decodeVaultBytes(envelope.ciphertext).length<16) {
+    throw Error('Invalid encrypted copy details file.');
+  }
+  return {sha:file.sha,envelope};
+}
+async function writeContactVault(connection,envelope,sha) {
+  await privateRepository(connection);
+  if (githubConnection!==connection) throw Error('The GitHub connection changed.');
+  return githubRequest(connection,contactVaultPath,{
+    method:'PUT',body:JSON.stringify({
+      message:'Update encrypted copy details',
+      content:encodeVaultBytes(contactVaultEncoder.encode(JSON.stringify(envelope))),
+      ...(sha?{sha}:{})
+    })
+  });
+}
+function updateContactSyncControls() {
+  document.querySelector('#unlock-contact-sync button').disabled=contactSyncBusy;
+  $('sync-contacts-now').disabled=contactSyncBusy||!githubConnection?.contactUnlock;
+  $('reload-contacts').disabled=contactSyncBusy||!githubConnection?.contactUnlock;
+}
+function applySyncedContacts(connection,unlock,values,envelope,localAtStart=contactValues()) {
+  if (githubConnection!==connection) return;
+  unlock.base=values;
+  connection.contactUnlock=unlock;
+  const pending=Object.fromEntries(Object.entries(values).filter(([field])=>
+    contactInput(field).value.trim()===localAtStart[field]));
+  for (const [field,value] of Object.entries(pending)) contactInput(field).value=value;
+  const saved=storeContactValues(pending);
+  let remembered=false;
+  try {
+    if (unlock.rememberedKey) {
+      localStorage.setItem(rememberedContactKey(connection),JSON.stringify({key:unlock.rememberedKey,envelope}));
+      remembered=true;
+    } else {
+      localStorage.removeItem(rememberedContactKey(connection));
+    }
+  } catch {}
+  contactVaultStatus.textContent='Encrypted copy details are up to date.'+
+    (remembered?' This browser remembers the unlock.':
+      !saved?' This browser could not save a local copy.':'');
+}
+function mergeContactDetails(base,local,remote) {
+  return Object.fromEntries(Object.entries(contactFields).map(([field,label])=>{
+    if (local[field]!==remote[field]&&local[field]!==base[field]&&remote[field]!==base[field]) {
+      throw new SyncConflict('Your '+label+' changed on both devices. Neither copy was overwritten.');
+    }
+    return [field,local[field]===base[field]?remote[field]:local[field]];
+  }));
+}
+async function syncContactDetails(preferRemote=false) {
+  const connection=githubConnection;
+  const unlock=connection?.contactUnlock;
+  if (!unlock||contactSyncBusy) return;
+  contactSyncBusy=true;
+  updateContactSyncControls();
+  $('reload-contacts').hidden=true;
+  contactVaultStatus.textContent='Checking encrypted copy details…';
+  const local=contactValues();
+  try {
+    for (let attempt=0;attempt<2;attempt++) {
+      const file=await readContactVault(connection);
+      if (!file) throw Error('No shared copy details exist. Use Unlock and sync to set them up again.');
+      const remote=await decryptContactVault(connection,unlock,file.envelope);
+      const combined=preferRemote?remote:mergeContactDetails(unlock.base,local,remote);
+      let envelope=file.envelope;
+      if (!equivalent(combined,remote)) {
+        envelope=await encryptContactVault(connection,unlock,combined);
+        const write=await writeContactVault(connection,envelope,file.sha);
+        if ((write.status===409||write.status===422)&&attempt===0) continue;
+        if (!write.ok) throw Error('GitHub could not save the encrypted copy details. Check write access and try again.');
+      }
+      applySyncedContacts(connection,unlock,combined,envelope,local);
+      return;
+    }
+  } catch(error) {
+    if (githubConnection===connection) {
+      contactVaultStatus.textContent=error.message;
+      $('reload-contacts').hidden=!(error instanceof SyncConflict);
+    }
+  } finally {
+    contactSyncBusy=false;
+    updateContactSyncControls();
+  }
+}
+async function restoreContactUnlock(connection) {
+  if (githubConnection!==connection||connection.contactUnlock||contactSyncBusy) return;
+  try {
+    const stored=JSON.parse(localStorage.getItem(rememberedContactKey(connection)));
+    if (stored?.key) {
+      const unlock={
+        key:await importContactKey(decodeVaultBytes(stored.key)),
+        salt:stored.envelope.salt,rememberedKey:stored.key
+      };
+      unlock.base=await decryptContactVault(connection,unlock,stored.envelope);
+      if (githubConnection!==connection||connection.contactUnlock||contactSyncBusy) return;
+      connection.contactUnlock=unlock;
+      updateContactSyncControls();
+      await syncContactDetails();
+      return;
+    }
+  } catch {}
+  if (githubConnection===connection) contactVaultStatus.textContent='Unlock copy details with your passphrase to sync them.';
+}
+$('unlock-contact-sync').onsubmit=async event=>{
+  event.preventDefault();
+  const connection=githubConnection;
+  if (!connection) {
+    contactVaultStatus.textContent='Connect under Shared log before unlocking copy details.';
+    return;
+  }
+  if (contactSyncBusy||!contactInputsValid()) return;
+  const form=event.currentTarget.elements;
+  const passphrase=form.passphrase.value;
+  const remember=form.remember.checked;
+  form.passphrase.value='';
+  contactSyncBusy=true;
+  updateContactSyncControls();
+  contactVaultStatus.textContent='Unlocking encrypted copy details…';
+  const local=contactValues();
+  try {
+    const file=await readContactVault(connection);
+    if (!file&&!Object.values(local).some(Boolean)) throw Error('Save your copy details on the first device before setting up sync.');
+    const salt=file?.envelope.salt||encodeVaultBytes(crypto.getRandomValues(new Uint8Array(16)));
+    const keyBytes=await deriveContactKey(passphrase,salt);
+    const unlock={salt,key:await importContactKey(keyBytes),rememberedKey:remember?encodeVaultBytes(keyBytes):''};
+    const values=file?await decryptContactVault(connection,unlock,file.envelope):local;
+    const envelope=file?.envelope||await encryptContactVault(connection,unlock,values);
+    if (!file) {
+      const write=await writeContactVault(connection,envelope);
+      if (!write.ok) throw Error('Could not create the encrypted copy details. If another device set them up, try unlocking again.');
+    }
+    applySyncedContacts(connection,unlock,values,envelope,local);
+    $('reload-contacts').hidden=true;
+  } catch(error) {
+    if (githubConnection===connection) contactVaultStatus.textContent=error.message;
+  } finally {
+    contactSyncBusy=false;
+    updateContactSyncControls();
+  }
+};
+$('sync-contacts-now').onclick=()=>syncContactDetails();
+$('reload-contacts').onclick=()=>{
+  if (window.confirm('Replace conflicting copy details in this browser with the encrypted GitHub copy?')) syncContactDetails(true);
 };
 function openGuide() {
   if (location.hash==='#guide'||location.hash==='#shared-log') {

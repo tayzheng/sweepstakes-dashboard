@@ -84,6 +84,10 @@
           <label>Phone number<input id="entry-phone" type="tel" maxlength="40" autocomplete="off"></label>
           <button type="button" id="copy-phone" class="record">Copy phone</button>
         </div>
+        <div class="contact-field">
+          <label>Google Voice number<input id="entry-voice" type="tel" maxlength="40" autocomplete="off"></label>
+          <button type="button" id="copy-voice" class="record">Copy Google Voice</button>
+        </div>
         <button type="button" id="save-contacts" class="record">Save copy details</button>
         <p id="contact-status" class="muted" role="status"></p>
         <small>Saved here for future visits in this browser.</small>
@@ -866,7 +870,7 @@ $('refresh-contests').onclick=()=>refreshContestFeed(true);
 $('filter').onchange=$('search').oninput=()=>renderQueue(Date.now());
 $('logFilter').onchange=renderLedger;
 const contactDefaults=JSON.parse($('private-contact').textContent);
-const contactFields={email:'email',address:'mailing address',phone:'phone number'};
+const contactFields={email:'email',address:'mailing address',phone:'phone number',voice:'Google Voice number'};
 const contactStatus=$('contact-status');
 const contactInput=field=>$('entry-'+field);
 const contactKey=field=>storageKey+'-entry-'+field;
@@ -1002,6 +1006,7 @@ async function decryptContactVault(connection,unlock,envelope) {
   } catch {
     throw Error('Could not unlock the shared copy details. Check the passphrase.');
   }
+  if (values&&typeof values==='object'&&!Object.hasOwn(values,'voice')) values.voice='';
   if (!values||!Object.keys(contactFields).every(field=>typeof values[field]==='string'&&
       values[field].length<=contactInput(field).maxLength)) throw Error('The shared copy details file has invalid fields.');
   return Object.fromEntries(Object.keys(contactFields).map(field=>[field,values[field]]));

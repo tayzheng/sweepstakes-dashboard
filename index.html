@@ -866,7 +866,86 @@ function showLatestContestBatch() {
   $('search').value='';
   $('filter').value='New in latest update';
 }
-$('refresh-contests').onclick=()=>refreshContestFeed(true);
+(() => {
+  const button = document.getElementById('refresh-contests');
+  const publishedStatus = document.getElementById('contest-feed-status');
+  const source = 'https://www.freebieshark.com';
+  const feed = new URL('/wp-json/wp/v2/posts', source);
+  feed.search = new URLSearchParams({ categories: '56,99,100', per_page: '24', _fields: 'id,date_gmt,link,title' });
+  const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' });
+  const decoder = document.createElement('textarea');
+  const plainTitle = title => {
+    decoder.innerHTML = title.replace(/[<>]/g, '');
+    return decoder.value.trim().slice(0, 200);
+  };
+
+  document.getElementById('live-contest-leads')?.remove();
+  const panel = node('section', '', { id: 'live-contest-leads' });
+  const heading = node('h3', 'Fresh contest leads');
+  const status = node('p', '', { className: 'muted' });
+  status.setAttribute('role', 'status');
+  const guidance = node('p', 'Check the sponsor’s deadline, eligibility, and entry rules before entering.', { className: 'muted' });
+  const list = node('ul');
+  const fallback = node('div', '', { className: 'row' });
+  fallback.append(link('FreebieShark', source), link('ContestGirl', 'https://www.contestgirl.com/'),
+    link('Sweepstakes Advantage', 'https://www.sweepsadvantage.com/'));
+  panel.append(heading, status, guidance, list, fallback);
+  panel.hidden = true;
+  publishedStatus.closest('.row').after(panel);
+
+  function recentLeads(posts, now) {
+    if (!Array.isArray(posts)) throw Error('Invalid directory response');
+    const seen = new Set();
+    const earliest = now - 7 * 86400000;
+    const leads = [];
+    for (const post of posts) {
+      if (typeof post?.link !== 'string' || typeof post.title?.rendered !== 'string') continue;
+      let url;
+      try { url = new URL(post.link); } catch { continue; }
+      if (url.origin !== source || url.username || url.password) continue;
+      url.search = '';
+      url.hash = '';
+      const posted = Date.parse(post.date_gmt + 'Z');
+      const title = plainTitle(post.title.rendered);
+      if (!Number.isFinite(posted) || posted < earliest || posted > now || !title || seen.has(url.href)) continue;
+      seen.add(url.href);
+      leads.push({ title, url: url.href, posted });
+    }
+    return leads.sort((a, b) => b.posted - a.posted);
+  }
+
+  let searching = false;
+  button.onclick = async () => {
+    if (searching) return;
+    searching = true;
+    panel.hidden = false;
+    status.textContent = 'Searching FreebieShark for recent giveaways…';
+    const checked = refreshContestFeed(true).then(() => {
+      button.disabled = searching;
+      publishedStatus.textContent = publishedStatus.textContent.replace('No newer listings. Showing the latest batch.', 'No new rule-checked listings.');
+    });
+    try {
+      const response = await fetch(feed.href, {
+        cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw Error('Directory unavailable');
+      const leads = recentLeads(await response.json(), Date.now());
+      list.replaceChildren(...leads.map(lead => {
+        const item = node('li');
+        item.append(link(lead.title, lead.url), node('span', ' · Posted ' + dateFormat.format(lead.posted), { className: 'muted' }));
+        return item;
+      }));
+      status.textContent = leads.length ? leads.length + ' recent leads from FreebieShark.' : 'FreebieShark has no listings posted in the last seven days.';
+    } catch {
+      status.textContent = list.childElementCount ? 'Live search is temporarily unavailable. Showing the last results.' : 'Live search is temporarily unavailable. Open a directory below to browse.';
+    } finally {
+      await checked;
+      searching = false;
+      button.disabled = false;
+    }
+  };
+})();
 $('filter').onchange=$('search').oninput=()=>renderQueue(Date.now());
 $('logFilter').onchange=renderLedger;
 const contactDefaults=JSON.parse($('private-contact').textContent);

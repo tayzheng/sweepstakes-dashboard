@@ -1,13 +1,8 @@
 {
   "version": 1,
-  "publishedAt": "2026-12-18T03:02:16.603Z",
+  "publishedAt": "2026-12-19T23:09:03.307Z",
   "latestIds": [
-    "mix947-hot-wheels-dec26",
-    "majic-creed-shinedown-dec26",
-    "real-good-foods-target-dec26",
-    "texas-monthly-visit-dallas-dec26",
-    "mix947-sips-sounds-vip-2027",
-    "topgolf-pepsi-super-bowl-2027"
+    "sweeps-calendar-new-year-amazon-2027"
   ],
   "contests": [
     {
@@ -260,6 +255,34 @@
         "Claim documents within 4 business days after sending",
         "https://topgolf.com/us/promo/pepsi-target-challenge/enter/",
         "https://topgolf.com/us/promo/pepsi-target-challenge/"
+      ]
+    },
+    {
+      "discovered": "2026-12-19",
+      "source": "Sponsor site",
+      "row": [
+        "sweeps-calendar-new-year-amazon-2027",
+        "Sweeps Calendar New Year $100 Amazon Gift Card Giveaway",
+        "Sweeps Calendar",
+        "Gift card",
+        "Recurring daily entries",
+        "2027-01-31T22:59:59-06:00",
+        "Daily",
+        "America/New_York",
+        "Legal U.S. or DC residents, 18+ and age of majority. Sponsor staff, contractors and related households excluded.",
+        "$100 Amazon.com eGift Card",
+        "1",
+        "$0 transferable prize value. Up to $100 toward purchases you would make.",
+        60,
+        "Free daily web entry. Sign in with an email code and provide your name and ZIP. Referral and calendar bonuses are optional.",
+        "Automation prohibited",
+        "Requires a free account. Daily email is optional. A winner must provide mailing address and may need to verify identity.",
+        "Broad pool · nationwide daily entries and bonuses, one winner",
+        "Around Feb 2, 2027",
+        "Email to your account",
+        "7 days",
+        "https://sweepscalendar.com/giveaway",
+        "https://sweepscalendar.com/giveaway/rules/2027-01-amazon-100"
       ]
     }
   ]

@@ -479,6 +479,7 @@ function render() {
   $('pending').replaceChildren(claims.length ? claimList : node('p','No winning notices logged.'));
   renderLedger();
   $('activity').textContent=state.activity.length ? state.activity.length+' separate activity records saved.' : '';
+  document.dispatchEvent(new Event('sweepstakes-log-rendered'));
 }
 const loggedLeadDetails=new Map();
 const safeLeadUrl=value=>{
@@ -980,6 +981,29 @@ function showLatestContestBatch() {
     return leads.sort((a, b) => b.posted - a.posted);
   }
 
+  let leads;
+  function renderFreshLeads() {
+    if (!leads) return;
+    const loggedIds = new Set(state.entries.map(entry => entry.contest));
+    const loggedUrls = new Set(state.entries.map(entry => safeLeadUrl(index[entry.contest]?.[20])).filter(Boolean));
+    const available = leads.filter(lead => !loggedIds.has('lead-' + lead.id) &&
+      !(lead.entry && loggedUrls.has(safeLeadUrl(lead.entry))));
+    list.replaceChildren(...available.map(lead => {
+      const item = node('li');
+      const summary = node('div');
+      summary.append(node('strong', 'Prize preview '), node('span', lead.summary || 'See the listing for prize details.'));
+      const title = lead.entry ? link(lead.title, lead.entry) : node('strong', lead.title);
+      const posted = node('span', ' · Posted ' + dateFormat.format(lead.posted) + ' · ', { className: 'muted' });
+      const log = node('button','Log entry',{type:'button',className:'record'});
+      log.onclick=()=>openLeadEntry(lead);
+      item.append(title, posted, link(lead.entry ? 'Source details' : 'Find entry link in source', lead.url), summary, log);
+      return item;
+    }));
+    status.textContent = available.length ? available.length + ' unlogged leads from FreebieShark.'
+      : leads.length ? 'All recent leads are in your Entry log.' : 'FreebieShark has no listings posted in the last seven days.';
+  }
+  document.addEventListener('sweepstakes-log-rendered',renderFreshLeads);
+
   let searching = false;
   button.onclick = async () => {
     if (searching) return;
@@ -996,19 +1020,8 @@ function showLatestContestBatch() {
         signal: AbortSignal.timeout(10000)
       });
       if (!response.ok) throw Error('Directory unavailable');
-      const leads = recentLeads(await response.json(), Date.now());
-      list.replaceChildren(...leads.map(lead => {
-        const item = node('li');
-        const summary = node('div');
-        summary.append(node('strong', 'Prize preview '), node('span', lead.summary || 'See the listing for prize details.'));
-        const title = lead.entry ? link(lead.title, lead.entry) : node('strong', lead.title);
-        const posted = node('span', ' · Posted ' + dateFormat.format(lead.posted) + ' · ', { className: 'muted' });
-        const log = node('button','Log entry',{type:'button',className:'record'});
-        log.onclick=()=>openLeadEntry(lead);
-        item.append(title, posted, link(lead.entry ? 'Source details' : 'Find entry link in source', lead.url), summary, log);
-        return item;
-      }));
-      status.textContent = leads.length ? leads.length + ' recent leads from FreebieShark.' : 'FreebieShark has no listings posted in the last seven days.';
+      leads = recentLeads(await response.json(), Date.now());
+      renderFreshLeads();
     } catch {
       status.textContent = list.childElementCount ? 'Live search is temporarily unavailable. Showing the last results.' : 'Live search is temporarily unavailable. Open a directory below to browse.';
     } finally {

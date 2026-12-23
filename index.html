@@ -871,12 +871,12 @@ function showLatestContestBatch() {
   const publishedStatus = document.getElementById('contest-feed-status');
   const source = 'https://www.freebieshark.com';
   const feed = new URL('/wp-json/wp/v2/posts', source);
-  feed.search = new URLSearchParams({ categories: '56,99,100', per_page: '24', _fields: 'id,date_gmt,link,title' });
+  feed.search = new URLSearchParams({ categories: '56,99,100', per_page: '24', _fields: 'id,date_gmt,link,title,excerpt' });
   const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' });
   const decoder = document.createElement('textarea');
-  const plainTitle = title => {
-    decoder.innerHTML = title.replace(/[<>]/g, '');
-    return decoder.value.trim().slice(0, 200);
+  const plainText = html => {
+    decoder.innerHTML = html.replace(/<[^>]*>/g, ' ').replace(/[<>]/g, '');
+    return decoder.value.replace(/\s+/g, ' ').trim();
   };
 
   document.getElementById('live-contest-leads')?.remove();
@@ -906,10 +906,14 @@ function showLatestContestBatch() {
       url.search = '';
       url.hash = '';
       const posted = Date.parse(post.date_gmt + 'Z');
-      const title = plainTitle(post.title.rendered);
+      const title = plainText(post.title.rendered).slice(0, 200);
       if (!Number.isFinite(posted) || posted < earliest || posted > now || !title || seen.has(url.href)) continue;
       seen.add(url.href);
-      leads.push({ title, url: url.href, posted });
+      const excerpt = typeof post.excerpt?.rendered === 'string'
+        ? plainText(post.excerpt.rendered).replace(/\s*good luck[!.].*$/i, '').trim()
+        : '';
+      const summary = excerpt.length > 260 ? excerpt.slice(0, 257).replace(/\s+\S*$/, '') + '…' : excerpt;
+      leads.push({ title, url: url.href, posted, summary });
     }
     return leads.sort((a, b) => b.posted - a.posted);
   }
@@ -933,7 +937,9 @@ function showLatestContestBatch() {
       const leads = recentLeads(await response.json(), Date.now());
       list.replaceChildren(...leads.map(lead => {
         const item = node('li');
-        item.append(link(lead.title, lead.url), node('span', ' · Posted ' + dateFormat.format(lead.posted), { className: 'muted' }));
+        const summary = node('div');
+        summary.append(node('strong', 'Prize preview '), node('span', lead.summary || 'See the listing for prize details.'));
+        item.append(link(lead.title, lead.url), node('span', ' · Posted ' + dateFormat.format(lead.posted), { className: 'muted' }), summary);
         return item;
       }));
       status.textContent = leads.length ? leads.length + ' recent leads from FreebieShark.' : 'FreebieShark has no listings posted in the last seven days.';

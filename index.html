@@ -909,7 +909,7 @@ function showLatestContestBatch() {
   const source = 'https://www.freebieshark.com';
   const feed = new URL('/wp-json/wp/v2/posts', source);
   feed.search = new URLSearchParams({ categories: '56,99,100', per_page: '24', _fields: 'id,date_gmt,link,title,excerpt,content' });
-  const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' });
+  const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const decoder = document.createElement('textarea');
   const plainText = html => {
     decoder.innerHTML = html.replace(/<[^>]*>/g, ' ').replace(/[<>]/g, '');
@@ -921,7 +921,7 @@ function showLatestContestBatch() {
   const heading = node('h3', 'Fresh contest leads');
   const status = node('p', '', { className: 'muted' });
   status.setAttribute('role', 'status');
-  const guidance = node('p', 'Check the sponsor’s deadline, eligibility, and entry rules before entering.', { className: 'muted' });
+  const guidance = node('p', 'Date-only leads are hidden on their listed closing day. Check the sponsor’s rules before entering.', { className: 'muted' });
   const list = node('ul');
   const fallback = node('div', '', { className: 'row' });
   fallback.append(link('FreebieShark', source), link('ContestGirl', 'https://www.contestgirl.com/'),
@@ -955,6 +955,22 @@ function showLatestContestBatch() {
     return named.size === 0 && callsToAction.size === 1 ? [...callsToAction][0] : null;
   }
 
+  function listedClosingDate(html) {
+    if (typeof html !== 'string') return NaN;
+    const dates = html.split(/<br\b[^>]*>|<\/(?:p|li|div)\s*>/i)
+      .map(plainText)
+      .filter(line => /^END DATE\s*:/i.test(line));
+    if (dates.length !== 1) return NaN;
+    const match = /^END DATE:\s*([a-z]+) (\d{1,2}), (\d{4})$/i.exec(dates[0]);
+    if (!match) return NaN;
+    const [, name, day, year] = match;
+    const months = 'January February March April May June July August September October November December';
+    const month = months.toLowerCase().split(' ').indexOf(name.toLowerCase());
+    if (month === -1) return NaN;
+    const cutoff = Date.UTC(Number(year), month, Number(day));
+    return new Date(cutoff).getUTCDate() === Number(day) ? cutoff : NaN;
+  }
+
   function recentLeads(posts, now) {
     if (!Array.isArray(posts)) throw Error('Invalid directory response');
     const seen = new Set();
@@ -971,12 +987,15 @@ function showLatestContestBatch() {
       const posted = Date.parse(post.date_gmt + 'Z');
       const title = plainText(post.title.rendered).slice(0, 200);
       if (!Number.isFinite(posted) || posted < earliest || posted > now || !title || seen.has(url.href)) continue;
+      const content = post.content?.rendered;
+      const cutoff = listedClosingDate(content);
+      if (!(cutoff > now)) continue;
       seen.add(url.href);
       const excerpt = typeof post.excerpt?.rendered === 'string'
         ? plainText(post.excerpt.rendered).replace(/\s*good luck[!.].*$/i, '').trim()
         : '';
       const summary = excerpt.length > 260 ? excerpt.slice(0, 257).replace(/\s+\S*$/, '') + '…' : excerpt;
-      leads.push({ id:post.id, title, url: url.href, posted, summary, entry: findEntryPage(post.content?.rendered, title, url.href) });
+      leads.push({ id:post.id, title, url: url.href, posted, cutoff, summary, entry: findEntryPage(content, title, url.href) });
     }
     return leads.sort((a, b) => b.posted - a.posted);
   }
@@ -986,23 +1005,26 @@ function showLatestContestBatch() {
     if (!leads) return;
     const loggedIds = new Set(state.entries.map(entry => entry.contest));
     const loggedUrls = new Set(state.entries.map(entry => safeLeadUrl(index[entry.contest]?.[20])).filter(Boolean));
-    const available = leads.filter(lead => !loggedIds.has('lead-' + lead.id) &&
+    const now = Date.now();
+    const open = leads.filter(lead => lead.cutoff > now);
+    const available = open.filter(lead => !loggedIds.has('lead-' + lead.id) &&
       !(lead.entry && loggedUrls.has(safeLeadUrl(lead.entry))));
     list.replaceChildren(...available.map(lead => {
       const item = node('li');
       const summary = node('div');
       summary.append(node('strong', 'Prize preview '), node('span', lead.summary || 'See the listing for prize details.'));
       const title = lead.entry ? link(lead.title, lead.entry) : node('strong', lead.title);
-      const posted = node('span', ' · Posted ' + dateFormat.format(lead.posted) + ' · ', { className: 'muted' });
+      const deadline = node('span', ' · Listed end date ' + dateFormat.format(lead.cutoff) + ' · ', { className: 'muted' });
       const log = node('button','Log entry',{type:'button',className:'record'});
       log.onclick=()=>openLeadEntry(lead);
-      item.append(title, posted, link(lead.entry ? 'Source details' : 'Find entry link in source', lead.url), summary, log);
+      item.append(title, deadline, link(lead.entry ? 'Source details' : 'Find entry link in source', lead.url), summary, log);
       return item;
     }));
     status.textContent = available.length ? available.length + ' unlogged leads from FreebieShark.'
-      : leads.length ? 'All recent leads are in your Entry log.' : 'FreebieShark has no listings posted in the last seven days.';
+      : open.length ? 'All open leads from this search are in your Entry log.' : 'No recent leads with a future closing date.';
   }
   document.addEventListener('sweepstakes-log-rendered',renderFreshLeads);
+  window.addEventListener('focus', renderFreshLeads);
 
   let searching = false;
   button.onclick = async () => {
@@ -1023,7 +1045,9 @@ function showLatestContestBatch() {
       leads = recentLeads(await response.json(), Date.now());
       renderFreshLeads();
     } catch {
-      status.textContent = list.childElementCount ? 'Live search is temporarily unavailable. Showing the last results.' : 'Live search is temporarily unavailable. Open a directory below to browse.';
+      leads = undefined;
+      list.replaceChildren();
+      status.textContent = 'Live search is temporarily unavailable. Open a directory below to browse.';
     } finally {
       await checked;
       searching = false;

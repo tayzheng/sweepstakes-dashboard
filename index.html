@@ -871,7 +871,7 @@ function showLatestContestBatch() {
   const publishedStatus = document.getElementById('contest-feed-status');
   const source = 'https://www.freebieshark.com';
   const feed = new URL('/wp-json/wp/v2/posts', source);
-  feed.search = new URLSearchParams({ categories: '56,99,100', per_page: '24', _fields: 'id,date_gmt,link,title,excerpt' });
+  feed.search = new URLSearchParams({ categories: '56,99,100', per_page: '24', _fields: 'id,date_gmt,link,title,excerpt,content' });
   const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' });
   const decoder = document.createElement('textarea');
   const plainText = html => {
@@ -893,6 +893,31 @@ function showLatestContestBatch() {
   panel.hidden = true;
   publishedStatus.closest('.row').after(panel);
 
+  const comparableTitle = text => text.toLowerCase()
+    .replace(/\s*\((?:\d+\s+winners?|select states)\)\s*$/i, '')
+    .replace(/[^\p{L}\p{N}]/gu, '');
+
+  function findEntryPage(html, title, listingUrl) {
+    if (typeof html !== 'string') return null;
+    const fragment = document.createElement('template');
+    fragment.innerHTML = html;
+    const named = new Set();
+    const callsToAction = new Set();
+    for (const anchor of fragment.content.querySelectorAll('a[href]')) {
+      const label = anchor.textContent.trim();
+      let url;
+      try { url = new URL(anchor.getAttribute('href'), listingUrl); } catch { continue; }
+      if (url.protocol !== 'https:' || url.username || url.password ||
+          /(?:^|\.)freebieshark\.com$/i.test(url.hostname)) continue;
+      if (comparableTitle(label) === comparableTitle(title)) named.add(url.href);
+      if (/^(?:(?:click|tap) here to enter|enter (?:here|now)|(?:official )?entry (?:page|form))[!.]?$/i.test(label)) {
+        callsToAction.add(url.href);
+      }
+    }
+    if (named.size === 1) return [...named][0];
+    return named.size === 0 && callsToAction.size === 1 ? [...callsToAction][0] : null;
+  }
+
   function recentLeads(posts, now) {
     if (!Array.isArray(posts)) throw Error('Invalid directory response');
     const seen = new Set();
@@ -913,7 +938,7 @@ function showLatestContestBatch() {
         ? plainText(post.excerpt.rendered).replace(/\s*good luck[!.].*$/i, '').trim()
         : '';
       const summary = excerpt.length > 260 ? excerpt.slice(0, 257).replace(/\s+\S*$/, '') + '…' : excerpt;
-      leads.push({ title, url: url.href, posted, summary });
+      leads.push({ title, url: url.href, posted, summary, entry: findEntryPage(post.content?.rendered, title, url.href) });
     }
     return leads.sort((a, b) => b.posted - a.posted);
   }
@@ -939,7 +964,9 @@ function showLatestContestBatch() {
         const item = node('li');
         const summary = node('div');
         summary.append(node('strong', 'Prize preview '), node('span', lead.summary || 'See the listing for prize details.'));
-        item.append(link(lead.title, lead.url), node('span', ' · Posted ' + dateFormat.format(lead.posted), { className: 'muted' }), summary);
+        const title = lead.entry ? link(lead.title, lead.entry) : node('strong', lead.title);
+        const posted = node('span', ' · Posted ' + dateFormat.format(lead.posted) + ' · ', { className: 'muted' });
+        item.append(title, posted, link(lead.entry ? 'Source details' : 'Find entry link in source', lead.url), summary);
         return item;
       }));
       status.textContent = leads.length ? leads.length + ' recent leads from FreebieShark.' : 'FreebieShark has no listings posted in the last seven days.';

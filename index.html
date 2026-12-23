@@ -276,7 +276,7 @@ const usd = n => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',
 const today = (zone, date = new Date()) => new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 const nextDay = date => new Date(Date.parse(date + 'T12:00Z') + 86400000).toISOString().slice(0,10);
 const deadlineTime = row => Date.parse(row[5].length === 10 ? row[5] + 'T23:59:59-06:00' : row[5]);
-const deadlineText = row => row[5].length === 10 ? row[5] + ' · verify daily cutoff' :
+const deadlineText = row => row[0].startsWith('lead-') ? 'Check sponsor rules' : row[5].length === 10 ? row[5] + ' · verify daily cutoff' :
   new Intl.DateTimeFormat('en-US',{timeZone:central,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(row[5])) + ' CT';
 const closeDay = row => row[5].length === 10 ? row[5] : today(row[7], new Date(row[5]));
 const money = (records,key) => records.reduce((sum,entry) => sum + (Number(entry[key]) || 0),0);
@@ -285,7 +285,7 @@ const wins = records => records.filter(x=>x.outcome==='Win verified'||x.outcome=
 const received = records => records.filter(x=>x.outcome==='Prize received');
 const confirmed = records => records.filter(x=>x.status==='Confirmed submission');
 const conflict = (a,b,row) => a.contest===b.contest && a.id!==b.id &&
-  (row[6]==='Once' || (row[6]==='Daily' && a.date===b.date) ||
+  (row[6]==='Once' || ((row[6]==='Daily'||row[0].startsWith('lead-')) && a.date===b.date) ||
     (row[6]==='Per prize pool' && a.pool.trim().toLowerCase()===b.pool.trim().toLowerCase()));
 
 function node(tag, text, props = {}) {
@@ -480,6 +480,38 @@ function render() {
   renderLedger();
   $('activity').textContent=state.activity.length ? state.activity.length+' separate activity records saved.' : '';
 }
+const loggedLeadDetails=new Map();
+const safeLeadUrl=value=>{
+  try {
+    const url=new URL(value);
+    return url.protocol==='https:'&&!url.username&&!url.password?url.href:'';
+  } catch { return ''; }
+};
+function registerLoggedLead(id, lead) {
+  if (!/^lead-[1-9]\d{0,19}$/.test(id)||!lead||typeof lead.title!=='string'||
+      !lead.title.trim()||lead.title.length>200||typeof lead.summary!=='string'||lead.summary.length>260) return;
+  const entry=safeLeadUrl(lead.entry);
+  const source=safeLeadUrl(lead.url);
+  if (!source||new URL(source).hostname!=='www.freebieshark.com'||(lead.entry&&!entry)) return;
+  loggedLeadDetails.set(id,{title:lead.title,summary:lead.summary,url:source,entry});
+  index[id]=[id,lead.title,'','Directory lead','','9999-12-31','Check sponsor rules',central,
+    '',lead.summary,'','',0,'','','','','Check sponsor rules','Check sponsor rules','Check sponsor rules',entry||source,source];
+  feedDetails[id]={source:'FreebieShark'};
+  return index[id];
+}
+function openLeadEntry(lead) {
+  const id='lead-'+lead.id;
+  const destination=safeLeadUrl(lead.entry);
+  const existingLead=state.entries.find(record=>record.contest===id);
+  const catalogMatch=destination&&rows.find(row=>safeLeadUrl(row[20])===destination);
+  const row=existingLead?index[id]:catalogMatch||registerLoggedLead(id,lead);
+  if (!row) return;
+  const date=today(row[7]);
+  const existing=state.entries.find(record=>record.contest===row[0]&&(row[6]==='Once'||record.date===date));
+  edit(row,existing);
+}
+for (const entry of state.entries) if (entry.lead) registerLoggedLead(entry.contest,entry.lead);
+
 let editing, selected;
 const entryForm=$('entryForm');
 const fields=entryForm.elements;
@@ -497,7 +529,9 @@ function edit(row, record, showOutcome = false) {
     if (fields.namedItem(key)) fields.namedItem(key).value=value;
   }
   $('formError').textContent='';
-  $('entryHint').textContent='Entry window uses '+row[7]+'. Use only the actual sponsor confirmation to mark a submission confirmed.';
+  $('entryHint').textContent=row[0].startsWith('lead-')
+    ? 'Check the sponsor’s entry limit and use the date you submitted (Central Time). Mark confirmed only with a sponsor receipt.'
+    : 'Entry window uses '+row[7]+'. Use only the actual sponsor confirmation to mark a submission confirmed.';
   $('editor').showModal();
 }
 $('cancel').onclick=()=>$('editor').close();
@@ -512,6 +546,7 @@ entryForm.onsubmit=event=>{
   event.preventDefault();
   if (githubBusy) return;
   const entry={...Object.fromEntries(new FormData(entryForm)),contest:selected[0],id:editing?.id||crypto.randomUUID()};
+  if (loggedLeadDetails.has(entry.contest)) entry.lead=loggedLeadDetails.get(entry.contest);
   const error=validate(entry,state.entries,selected);
   if (error) { $('formError').textContent=error; return; }
   state.entries=state.entries.filter(x=>x.id!==entry.id).concat(entry);
@@ -593,6 +628,7 @@ function mergeBackup(imported, existing=state) {
   if (!Array.isArray(imported.entries)||!Array.isArray(imported.activity)) throw Error('Invalid backup');
   const merged={entries:[...existing.entries],activity:[...existing.activity]};
   for (const entry of imported.entries) {
+    if (entry?.lead) registerLoggedLead(entry.contest,entry.lead);
     if (!entry||typeof entry.id!=='string'||!Object.hasOwn(index,entry.contest)||!datePattern.test(entry.date)||
       !statuses.includes(entry.status)||!outcomes.includes(entry.outcome)||typeof entry.pool!=='string'||
       typeof entry.prize!=='string'||typeof entry.claim!=='string'||typeof entry.note!=='string'||
@@ -620,7 +656,7 @@ $('restore').onchange=async event=>{
 };
 const emptyLog=()=>({entries:[],activity:[]});
 const comparableFields={
-  entries:['id','contest','date','pool','status','outcome','claim','prize','minutes','saved','arv','value','tax','cost','note'],
+  entries:['id','contest','date','pool','status','outcome','claim','prize','minutes','saved','arv','value','tax','cost','note','lead'],
   activity:['id','date','minutes','saved','cost']
 };
 function sharedData(log) {
@@ -700,7 +736,7 @@ async function syncGitHub(checkRepository=false, preferRemote=false) {
       const remoteData=file?JSON.parse(new TextDecoder().decode(
         Uint8Array.from(atob(file.content),char=>char.charCodeAt(0))
       )):emptyLog();
-      if (Array.isArray(remoteData?.entries)&&remoteData.entries.some(entry=>!index[entry?.contest])) {
+      if (Array.isArray(remoteData?.entries)&&remoteData.entries.some(entry=>!entry?.lead&&!index[entry?.contest])) {
         await refreshContestFeed();
       }
       const remote=sharedData(mergeBackup(remoteData,emptyLog()));
@@ -924,7 +960,8 @@ function showLatestContestBatch() {
     const earliest = now - 7 * 86400000;
     const leads = [];
     for (const post of posts) {
-      if (typeof post?.link !== 'string' || typeof post.title?.rendered !== 'string') continue;
+      if (!Number.isSafeInteger(post?.id) || post.id <= 0 ||
+          typeof post.link !== 'string' || typeof post.title?.rendered !== 'string') continue;
       let url;
       try { url = new URL(post.link); } catch { continue; }
       if (url.origin !== source || url.username || url.password) continue;
@@ -938,7 +975,7 @@ function showLatestContestBatch() {
         ? plainText(post.excerpt.rendered).replace(/\s*good luck[!.].*$/i, '').trim()
         : '';
       const summary = excerpt.length > 260 ? excerpt.slice(0, 257).replace(/\s+\S*$/, '') + '…' : excerpt;
-      leads.push({ title, url: url.href, posted, summary, entry: findEntryPage(post.content?.rendered, title, url.href) });
+      leads.push({ id:post.id, title, url: url.href, posted, summary, entry: findEntryPage(post.content?.rendered, title, url.href) });
     }
     return leads.sort((a, b) => b.posted - a.posted);
   }
@@ -966,7 +1003,9 @@ function showLatestContestBatch() {
         summary.append(node('strong', 'Prize preview '), node('span', lead.summary || 'See the listing for prize details.'));
         const title = lead.entry ? link(lead.title, lead.entry) : node('strong', lead.title);
         const posted = node('span', ' · Posted ' + dateFormat.format(lead.posted) + ' · ', { className: 'muted' });
-        item.append(title, posted, link(lead.entry ? 'Source details' : 'Find entry link in source', lead.url), summary);
+        const log = node('button','Log entry',{type:'button',className:'record'});
+        log.onclick=()=>openLeadEntry(lead);
+        item.append(title, posted, link(lead.entry ? 'Source details' : 'Find entry link in source', lead.url), summary, log);
         return item;
       }));
       status.textContent = leads.length ? leads.length + ' recent leads from FreebieShark.' : 'FreebieShark has no listings posted in the last seven days.';
